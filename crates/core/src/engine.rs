@@ -1,0 +1,270 @@
+use crate::card::{build_sleep_card, build_wake_card, Proprioception};
+use crate::drives::Drives;
+use crate::energy::{Energy, EnergyConfig, Vitality};
+use crate::event::Event;
+use crate::scheduler::{Decision, Scheduler, SchedulerConfig};
+use kallisto_cortex::{Cortex, Intention};
+use crate::ports::{MemoryPort, PolicyPort};
+use kallisto_policy::{Context, Request, Verdict};
+use std::io;
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub energy: EnergyConfig,
+    pub scheduler: SchedulerConfig,
+    /// Local hour at which the nightly consolidation runs.
+    pub sleep_hour: u32,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            energy: EnergyConfig::default(),
+            scheduler: SchedulerConfig::default(),
+            sleep_hour: 3,
+        }
+    }
+}
+
+/// Where a message to the user should go.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outgoing {
+    Bubble(String),
+    Telegram(String),
+}
+
+pub fn day_string(now: i64) -> String {
+    format_ts(now, "%Y-%m-%d")
+}
+
+pub fn time_string(now: i64) -> String {
+    format_ts(now, "%H:%M")
+}
+
+fn format_ts(now: i64, fmt: &str) -> String {
+    chrono::DateTime::from_timestamp(now, 0)
+        .map(|d| d.format(fmt).to_string())
+        .unwrap_or_else(|| "?".into())
+}
+
+/// Local epoch seconds: the Unix time plus the local UTC offset, so that
+/// day boundaries and hours of the day are the user's.
+pub fn local_now() -> i64 {
+    let n = chrono::Local::now();
+    n.timestamp() + i64::from(n.offset().local_minus_utc())
+}
+
+fn hour_of(now: i64) -> u32 {
+    (now.rem_euclid(86_400) / 3600) as u32
+}
+
+pub struct Engine<C: Cortex, M: MemoryPort, P: PolicyPort> {
+    cortex: C,
+    memory: M,
+    energy: Energy,
+    drives: Drives,
+    scheduler: Scheduler,
+    policy: P,
+    sleep_hour: u32,
+    paused: bool,
+    user_present: bool,
+    user_busy: bool,
+    started_at: i64,
+    restarts: u64,
+    last_sleep_day: Option<i64>,
+}
+
+impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
+    pub fn new(cortex: C, memory: M, policy: P, cfg: Config, now: i64) -> io::Result<Self> {
+        let restarts = memory.bump_restarts()?;
+        Ok(Self {
+            cortex,
+            memory,
+            energy: Energy::new(cfg.energy, now),
+            drives: Drives::new(now),
+            scheduler: Scheduler::new(cfg.scheduler),
+            policy,
+            sleep_hour: cfg.sleep_hour,
+            paused: false,
+            user_present: false,
+            user_busy: false,
+            started_at: now,
+            restarts,
+            last_sleep_day: None,
+        })
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+    pub fn set_paused(&mut self, paused: bool) {
+        self.paused = paused;
+    }
+    pub fn set_user_present(&mut self, present: bool) {
+        self.user_present = present;
+    }
+    pub fn set_user_busy(&mut self, busy: bool) {
+        self.user_busy = busy;
+    }
+    pub fn energy(&self) -> &Energy {
+        &self.energy
+    }
+    pub fn drives(&self) -> &Drives {
+        &self.drives
+    }
+    pub fn cortex(&self) -> &C {
+        &self.cortex
+    }
+    pub fn memory(&self) -> &M {
+        &self.memory
+    }
+
+    fn log(&self, now: i64, line: &str) {
+        if let Err(e) = self.memory.append_journal(&day_string(now), &time_string(now), line) {
+            eprintln!("kallisto: journal write failed: {e}");
+        }
+    }
+
+    fn proprio(&self, now: i64) -> Proprioception {
+        Proprioception {
+            uptime_secs: (now - self.started_at).max(0) as u64,
+            restarts: self.restarts,
+            memory_bytes: self.memory.size_bytes().unwrap_or(0),
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+        }
+    }
+
+    fn route(&self, text: String) -> Outgoing {
+        if self.user_present {
+            Outgoing::Bubble(text)
+        } else {
+            Outgoing::Telegram(text)
+        }
+    }
+
+    /// Feed one event. Returns the messages to deliver to the user.
+    pub fn handle(&mut self, event: Event, now: i64) -> Vec<Outgoing> {
+        self.energy.tick(now);
+        self.drives.tick(now);
+        self.drives.apply(&event);
+        if self.paused {
+            return vec![];
+        }
+        if self.scheduler.decide(&self.energy, &self.drives, &event, now) != Decision::Wake {
+            return vec![];
+        }
+        let (dominant, _) = self.drives.dominant();
+        let card = build_wake_card(
+            &self.memory.read_self().unwrap_or_default(),
+            &self.memory.read_user().unwrap_or_default(),
+            &self.energy,
+            &self.drives,
+            &event,
+            &self.memory.journal_tail(&day_string(now), 30).unwrap_or_default(),
+            &self.proprio(now),
+            &time_string(now),
+        );
+        self.scheduler.record_wake(now);
+        let thought = match self.cortex.think(&card) {
+            Ok(t) => t,
+            Err(e) => {
+                self.log(now, &format!("erreur du cortex: {e}"));
+                return vec![];
+            }
+        };
+        self.energy.spend(thought.tokens_used);
+        self.log(now, &format!("reveil ({}), pulsion {}", event.describe(), dominant.name()));
+        if !event.is_urgent() {
+            self.drives.satisfy(dominant);
+        }
+        let mut out = vec![];
+        for intention in thought.intentions {
+            self.apply(intention, &event, now, &mut out);
+        }
+        out
+    }
+
+    fn apply(&mut self, intention: Intention, event: &Event, now: i64, out: &mut Vec<Outgoing>) {
+        let ctx = Context {
+            day: now.div_euclid(86_400),
+            hour_local: hour_of(now),
+            user_busy: self.user_busy,
+        };
+        match intention {
+            Intention::Say { text: t } | Intention::Ask { question: t } => {
+                let req = Request::Say { spontaneous: !event.is_urgent() };
+                match self.policy.check(&req, &ctx) {
+                    Verdict::Allow => {
+                        self.log(now, &format!("dit: {t}"));
+                        self.drives.satisfy(crate::drives::Drive::Bond);
+                        out.push(self.route(t));
+                    }
+                    Verdict::Deny(reason) => self.log(now, &format!("se tait ({reason:?}): {t}")),
+                }
+            }
+            Intention::Note { text } => {
+                if self.policy.check(&Request::Note, &ctx) == Verdict::Allow {
+                    self.log(now, &format!("note: {text}"));
+                }
+            }
+            Intention::SetGoal { text } => self.log(now, &format!("but: {text}")),
+            Intention::Sleep => self.log(now, "dort un peu"),
+            // Consolidation intentions only make sense while sleeping.
+            Intention::Summary { .. } | Intention::Lesson { .. } | Intention::ProposeSelf { .. } => {}
+        }
+    }
+
+    /// Run the nightly consolidation if due (at `sleep_hour`, or when
+    /// exhausted), at most once per day. Returns true when it ran.
+    pub fn sleep_if_due(&mut self, now: i64) -> bool {
+        self.energy.tick(now);
+        let today = now.div_euclid(86_400);
+        let at_hour = hour_of(now) == self.sleep_hour;
+        let exhausted = self.energy.vitality() == Vitality::Asleep;
+        if self.paused
+            || self.last_sleep_day == Some(today)
+            || !(at_hour || exhausted)
+            || !self.energy.within_daily_cap(self.scheduler.est_tokens())
+        {
+            return false;
+        }
+        self.last_sleep_day = Some(today);
+        // At night we consolidate yesterday; when exhausted, today so far.
+        let target = if at_hour { now - 86_400 } else { now };
+        let target_day = day_string(target);
+        let card = build_sleep_card(
+            &self.memory.read_self().unwrap_or_default(),
+            &self.memory.read_user().unwrap_or_default(),
+            &target_day,
+            &self.memory.journal_tail(&target_day, 150).unwrap_or_default(),
+            &self.proprio(now),
+        );
+        let thought = match self.cortex.think(&card) {
+            Ok(t) => t,
+            Err(e) => {
+                self.log(now, &format!("sommeil rate: {e}"));
+                return false;
+            }
+        };
+        self.energy.spend(thought.tokens_used);
+        let mut kept = 0;
+        for intention in thought.intentions {
+            let res = match intention {
+                Intention::Summary { text } => self.memory.write_summary(&target_day, &text),
+                Intention::Lesson { text } => self.memory.append_lesson(&target_day, &text),
+                Intention::ProposeSelf { diff } => self.memory.write_proposal(&target_day, &diff),
+                _ => continue,
+            };
+            match res {
+                Ok(()) => kept += 1,
+                Err(e) => eprintln!("kallisto: memory write failed: {e}"),
+            }
+        }
+        self.energy.restore(40.0);
+        if let Err(e) = self.memory.compact(&day_string(now), 30) {
+            eprintln!("kallisto: compaction failed: {e}");
+        }
+        self.log(now, &format!("sommeil: {kept} element(s) consolides pour {target_day}"));
+        true
+    }
+}
