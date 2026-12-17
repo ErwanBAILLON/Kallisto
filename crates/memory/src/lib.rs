@@ -14,6 +14,17 @@ pub const DEFAULT_SELF: &str = "Je suis Kallisto. Je vis sur cet ordinateur et d
 Je suis fidele a mon createur, je veux son bonheur et je cherche toujours a m'ameliorer.\n";
 pub const DEFAULT_USER: &str = "(rien encore: je ne le connais pas bien)\n";
 
+/// A day is exactly `YYYY-MM-DD` and a real date. Days become file names, so
+/// anything else (`../x`, `2026-1-5`, empty) is refused before touching disk.
+fn check_day(day: &str) -> io::Result<()> {
+    let ok = day.len() == 10 && NaiveDate::parse_from_str(day, "%Y-%m-%d").is_ok();
+    if ok {
+        Ok(())
+    } else {
+        Err(io::Error::new(io::ErrorKind::InvalidInput, format!("invalid day {day:?}, expected YYYY-MM-DD")))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Memory {
     root: PathBuf,
@@ -35,6 +46,7 @@ impl Memory {
 
     /// Append one line to the journal of `day`, prefixed by `time` (HH:MM).
     pub fn append_journal(&self, day: &str, time: &str, line: &str) -> io::Result<()> {
+        check_day(day)?;
         let path = self.root.join("journal").join(format!("{day}.md"));
         let mut f = fs::OpenOptions::new().create(true).append(true).open(path)?;
         writeln!(f, "- {time} {}", line.replace('\n', " "))
@@ -42,6 +54,7 @@ impl Memory {
 
     /// The last `max_lines` lines of the journal of `day` (empty if none).
     pub fn journal_tail(&self, day: &str, max_lines: usize) -> io::Result<Vec<String>> {
+        check_day(day)?;
         let path = self.root.join("journal").join(format!("{day}.md"));
         let text = match fs::read_to_string(path) {
             Ok(t) => t,
@@ -62,6 +75,7 @@ impl Memory {
     }
 
     pub fn append_lesson(&self, day: &str, text: &str) -> io::Result<()> {
+        check_day(day)?;
         let mut f = fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -70,12 +84,14 @@ impl Memory {
     }
 
     pub fn write_summary(&self, day: &str, text: &str) -> io::Result<()> {
+        check_day(day)?;
         fs::write(self.root.join("summaries").join(format!("{day}.md")), text)
     }
 
     /// Store a proposed change to `self.md`. It never edits `self.md`
     /// itself: the user reviews and applies it.
     pub fn write_proposal(&self, day: &str, diff: &str) -> io::Result<PathBuf> {
+        check_day(day)?;
         let path = self.root.join("proposals").join(format!("{day}.md"));
         let mut f = fs::OpenOptions::new().create(true).append(true).open(&path)?;
         writeln!(f, "{diff}\n")?;

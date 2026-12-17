@@ -77,3 +77,20 @@ fn compact_folds_old_days_into_a_weekly_file() {
     assert!(!d.path().join("summaries/2026-10-05.md").exists());
     assert!(d.path().join("journal/2026-12-16.md").exists());
 }
+
+#[test]
+fn days_that_are_not_real_dates_are_refused_before_touching_disk() {
+    let (d, m) = mem();
+    for bad in ["../../etc/passwd", "../x", "2026-1-5", "2026-13-01", "2026-02-30", "", "2026-12-17/../x", "..\\..\\x"] {
+        let err = m.append_journal(bad, "10:00", "x").unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::InvalidInput, "{bad:?}");
+        assert!(m.journal_tail(bad, 5).is_err(), "{bad:?}");
+        assert!(m.write_summary(bad, "x").is_err(), "{bad:?}");
+        assert!(m.write_proposal(bad, "x").is_err(), "{bad:?}");
+        assert!(m.append_lesson(bad, "x").is_err(), "{bad:?}");
+    }
+    // Nothing was created outside (or inside) the memory tree by those calls.
+    let parent = d.path().parent().unwrap();
+    assert!(!parent.join("x.md").exists());
+    assert_eq!(std::fs::read_dir(d.path().join("journal")).unwrap().count(), 0);
+}
