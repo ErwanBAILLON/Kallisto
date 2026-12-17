@@ -73,6 +73,10 @@ impl Energy {
         }
     }
 
+    pub fn daily_token_cap(&self) -> u64 {
+        self.cfg.daily_token_cap
+    }
+
     pub fn value(&self) -> f64 {
         self.value
     }

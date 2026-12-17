@@ -43,6 +43,8 @@ pub enum Decision {
 pub struct Scheduler {
     cfg: SchedulerConfig,
     last_wake: Option<i64>,
+    /// Largest thought seen so far: the budget check never assumes less.
+    max_seen: u64,
 }
 
 impl Scheduler {
@@ -50,11 +52,23 @@ impl Scheduler {
         Self {
             cfg,
             last_wake: None,
+            max_seen: 0,
         }
     }
 
-    pub fn est_tokens(&self) -> u64 {
-        self.cfg.est_tokens
+    /// Tokens assumed for the next thought: the configured estimate, or the
+    /// largest real thought so far if bigger (that learned part is capped at
+    /// half the daily cap: one freak answer must not freeze her forever).
+    pub fn est_tokens(&self, daily_cap: u64) -> u64 {
+        self.cfg
+            .est_tokens
+            .max(self.max_seen.min((daily_cap / 2).max(1)))
+    }
+
+    /// Learn from a real thought, so the cap cannot be overshot twice by the
+    /// same kind of answer.
+    pub fn observe_tokens(&mut self, tokens: u64) {
+        self.max_seen = self.max_seen.max(tokens);
     }
 
     pub fn decide(&self, energy: &Energy, drives: &Drives, event: &Event, now: i64) -> Decision {
@@ -65,7 +79,7 @@ impl Scheduler {
             }
             _ => {}
         }
-        if !energy.can_spend(self.cfg.est_tokens) {
+        if !energy.can_spend(self.est_tokens(energy.daily_token_cap())) {
             return Decision::Skip(SkipReason::NoBudget);
         }
         if event.is_urgent() {

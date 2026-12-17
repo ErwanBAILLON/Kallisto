@@ -194,3 +194,28 @@ fn card_carries_proprioception_and_event() {
     assert!(c.contains("Energie: 100/100 (awake)"));
     assert!(c.contains("il aime le cafe"));
 }
+
+#[test]
+fn a_big_thought_raises_the_budget_check_but_never_freezes_her_forever() {
+    // Cap 20 000, default estimate 4 000.
+    let cfg = EnergyConfig {
+        daily_token_cap: 20_000,
+        ..EnergyConfig::default()
+    };
+    let mut e = Energy::new(cfg, 0);
+    let d = Drives::new(0);
+    let mut s = Scheduler::new(SchedulerConfig::default());
+    e.spend(9_000); // 11 000 left
+    assert_eq!(s.decide(&e, &d, &Event::alert("x"), 0), Decision::Wake);
+    // She learns that one thought can cost 9 000: 11 000 left still fits...
+    s.observe_tokens(9_000);
+    assert_eq!(s.decide(&e, &d, &Event::alert("x"), 0), Decision::Wake);
+    e.spend(3_000); // ...but 8 000 left does not.
+    assert_eq!(
+        s.decide(&e, &d, &Event::alert("x"), 0),
+        Decision::Skip(SkipReason::NoBudget)
+    );
+    // A freak 500 000-token answer is clamped to half the cap, not forever.
+    s.observe_tokens(500_000);
+    assert_eq!(s.est_tokens(20_000), 10_000);
+}

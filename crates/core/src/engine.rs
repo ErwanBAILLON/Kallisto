@@ -188,6 +188,7 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             }
         };
         self.energy.spend(thought.tokens_used);
+        self.scheduler.observe_tokens(thought.tokens_used);
         self.log(
             now,
             &format!("reveil ({}), pulsion {}", event.describe(), dominant.name()),
@@ -246,7 +247,9 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
         if self.paused
             || self.last_sleep_day == Some(today)
             || !(at_hour || exhausted)
-            || !self.energy.within_daily_cap(self.scheduler.est_tokens())
+            || !self
+                .energy
+                .within_daily_cap(self.scheduler.est_tokens(self.energy.daily_token_cap()))
         {
             return false;
         }
@@ -272,6 +275,7 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             }
         };
         self.energy.spend(thought.tokens_used);
+        self.scheduler.observe_tokens(thought.tokens_used);
         let mut kept = 0;
         for intention in thought.intentions {
             let res = match intention {
