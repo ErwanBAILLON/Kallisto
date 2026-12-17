@@ -1,0 +1,16 @@
+# Status of v0.1 (what is proven, what is not)
+
+| Area | Proven by | Not proven |
+|---|---|---|
+| Policy (limits, quiet hours, busy, fail closed) | unit tests, 50 000-request differential model, 14-day random invariants, mutation checks | - |
+| Energy, drives, scheduler, engine, nightly sleep | unit tests, 30-day simulation, invariants | calibration of the numbers on real usage |
+| Memory (Markdown, compaction, traversal refusal) | unit and HTTP tests | - |
+| Six services, token, Origin/Host/JSON guards | in-process tests with real HTTP, live smoke test with real processes | - |
+| Telegram parsing, authorisation, token scrubbing | unit tests | a real bot talking to a real chat |
+| WebSocket hub and origin check | unit tests | the real origin presented by Tauri/WebView2 on Windows |
+| Windows build of services and body | CI (`windows-latest`) | running the body on a real screen |
+| Idle sensor (`GetLastInputInfo`) | compiles on Windows | its values on a real desktop |
+| The model (`claude -p`) | JSON envelope parsing, error mapping | a real answer following the persona schema; headless authentication (it failed in the build environment) |
+| 24 h acceptance | - | everything in `docs/WINDOWS.md` section 6 |
+
+The first release (`v0.1.0`) is tagged only after the "not proven" column has been checked on a real Windows PC.

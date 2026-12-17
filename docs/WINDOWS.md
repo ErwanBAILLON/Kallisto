@@ -1,0 +1,82 @@
+# Windows: build, configure, run, accept
+
+The desktop body and the idle sensor only make sense on Windows. CI builds and tests on Windows, but only
+you can check the screen, the real model and Telegram.
+
+## 1. Toolchain
+
+```powershell
+winget install Rustlang.Rustup
+winget install Microsoft.VisualStudio.2022.BuildTools   # workload "Desktop development with C++"
+winget install OpenJS.NodeJS.LTS
+git clone git@github.com:ErwanBAILLON/Kallisto.git $HOME\Kallisto
+```
+
+## 2. Check that the model works headless (do this first)
+
+```powershell
+claude -p --output-format json --tools "" --no-session-persistence "reponds uniquement: ok" < NUL
+```
+
+Expected: `"is_error":false`. If it says `Failed to authenticate: OAuth session expired`, run `claude`
+interactively once and `/login`, then retry. Without this, every wake fails (journaled as `erreur du cortex`,
+retried hourly, harmless but useless).
+Also read your subscription terms about unattended automated use before leaving it running.
+
+## 3. Build
+
+```powershell
+cd $HOME\Kallisto
+cargo build --release --workspace
+cargo build --release --manifest-path crates\body\src-tauri\Cargo.toml
+```
+
+Binaries: `target\release\kallisto.exe` (supervisor) and the six `kallisto-*.exe`; the body is
+`crates\body\src-tauri\target\release\kallisto-body.exe`.
+
+## 4. Telegram (a dedicated bot)
+
+Do not reuse another bot: two programs long-polling one token fight each other (HTTP 409).
+In Telegram talk to @BotFather, `/newbot`, keep the token private, send the new bot one message, then read
+your chat id in `https://api.telegram.org/bot<token>/getUpdates` (`message.chat.id`).
+
+```powershell
+[Environment]::SetEnvironmentVariable('KALLISTO_TELEGRAM_TOKEN', '<token>', 'User')
+[Environment]::SetEnvironmentVariable('KALLISTO_TELEGRAM_CHAT', '<chat id>', 'User')
+[Environment]::SetEnvironmentVariable('KALLISTO_KUBECTL', 'off', 'User')   # remove once kubectl works from Windows
+```
+
+Optional CI watcher: `KALLISTO_GITEA_URL`, `KALLISTO_GITEA_TOKEN`, `KALLISTO_GITEA_REPOS` (`owner/repo,owner/repo`).
+Check the answer shape first: `GET {url}/api/v1/repos/{owner}/{repo}/actions/runs?limit=1` must return a
+`workflow_runs` array whose first item has `id`, `conclusion` and `display_title`; if not, adjust
+`parse_latest_run` in `crates/senses`. Never print or commit the token.
+
+## 5. Run
+
+```powershell
+.\target\release\kallisto.exe               # the supervisor starts and restarts the six services
+.\crates\body\src-tauri\target\release\kallisto-body.exe
+```
+
+Expected: the sprite appears bottom-right. In Telegram: `/status` answers, `bonjour` gets a reply (a bubble if
+you have been idle at least 10 s, otherwise Telegram), `/stop` pauses her, `/resume` wakes her.
+If the sprite never shows a bubble, read the gateway output for `websocket refused for origin ...` and add that
+exact value to `KALLISTO_WS_ORIGINS` (comma separated).
+
+Her memory is in `%USERPROFILE%\.kallisto` (override with `KALLISTO_HOME`).
+
+## 6. Calibrate, then the 24 h acceptance run
+
+1. Send five messages and note `tokens_today` after each (`/status`). Set `est_tokens` in
+   `SchedulerConfig::default()` to about 1.3 x the mean tokens per wake, and `tokens_per_unit` in
+   `EnergyConfig::default()` to `mean / 8` (one wake then costs about 8 energy). Keep the cap at 150 000 until
+   you know a normal day. Re-run `cargo test --workspace`.
+2. Leave everything running 24 h and check:
+
+| Criterion | Where |
+|---|---|
+| tokens per day <= cap | `/status`, journal |
+| at most 2 spontaneous messages | `dit:` lines in `%USERPROFILE%\.kallisto\journal\<day>.md` not following a user-message wake |
+| memory survives a restart | restart `kallisto.exe`; `meta.json` `restarts` goes up, yesterday's journal is still there |
+| sprite is fluid | no stutter on a bubble or a wander; body under ~150 MB |
+| she slept | `summaries\<yesterday>.md` exists at 03:00 and `lessons.md` grew |
