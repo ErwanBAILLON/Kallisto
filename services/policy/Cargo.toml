@@ -1,0 +1,12 @@
+[package]
+name = "svc-policy"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "kallisto-policy"
+path = "src/main.rs"
+
+[dependencies]
+kallisto-api = { path = "../../crates/api" }
+kallisto-policy = { path = "../../crates/policy" }

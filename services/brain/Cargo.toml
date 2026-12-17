@@ -1,0 +1,12 @@
+[package]
+name = "svc-brain"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "kallisto-brain"
+path = "src/main.rs"
+
+[dependencies]
+kallisto-api = { path = "../../crates/api" }
+kallisto-core = { path = "../../crates/core" }

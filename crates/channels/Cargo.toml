@@ -1,0 +1,10 @@
+[package]
+name = "kallisto-channels"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+thiserror.workspace = true
+ureq = "2"
+tungstenite = "0.24"

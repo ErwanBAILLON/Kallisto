@@ -1,0 +1,11 @@
+[package]
+name = "kallisto-memory"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

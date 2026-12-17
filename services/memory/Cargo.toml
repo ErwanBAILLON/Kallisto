@@ -1,0 +1,12 @@
+[package]
+name = "svc-memory"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "kallisto-memory"
+path = "src/main.rs"
+
+[dependencies]
+kallisto-api = { path = "../../crates/api" }
+kallisto-memory = { path = "../../crates/memory" }

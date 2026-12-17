@@ -1,0 +1,16 @@
+[package]
+name = "kallisto-api"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+kallisto-core = { path = "../core" }
+kallisto-policy = { path = "../policy" }
+kallisto-cortex = { path = "../cortex" }
+kallisto-memory = { path = "../memory" }
+serde_json.workspace = true
+tiny_http = "0.12"
+ureq = "2"
+
+[dev-dependencies]
+tempfile = "3"

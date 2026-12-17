@@ -1,0 +1,4 @@
+/target
+**/node_modules
+crates/body/src-tauri/target
+crates/body/src-tauri/gen

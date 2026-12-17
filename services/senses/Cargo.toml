@@ -1,0 +1,14 @@
+[package]
+name = "svc-senses"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "kallisto-senses"
+path = "src/main.rs"
+
+[dependencies]
+kallisto-api = { path = "../../crates/api" }
+kallisto-senses = { path = "../../crates/senses" }
+serde_json.workspace = true
+ureq = "2"
