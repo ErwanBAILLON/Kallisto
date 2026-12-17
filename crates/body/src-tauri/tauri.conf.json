@@ -1,0 +1,26 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Kallisto",
+  "version": "0.1.0",
+  "identifier": "fr.ebaillon.kallisto",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "body",
+        "title": "Kallisto",
+        "width": 320,
+        "height": 360,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "shadow": false
+      }
+    ],
+    "security": { "csp": "default-src 'self'; connect-src ws://127.0.0.1:7777; style-src 'self' 'unsafe-inline'" }
+  },
+  "bundle": { "active": false }
+}

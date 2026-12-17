@@ -1,0 +1,24 @@
+html, body { margin: 0; background: transparent; overflow: hidden; font-family: "Segoe UI", sans-serif; user-select: none; }
+#stage { position: relative; width: 320px; height: 360px; }
+#walker { position: absolute; bottom: 0; left: 100px; width: 120px; height: 160px; transition: left 2.4s ease-in-out; }
+#bubble { position: absolute; bottom: 170px; left: 10px; right: 10px; padding: 10px 14px; background: #fff; color: #2b1b4d;
+  border-radius: 14px; font-size: 14px; line-height: 1.35; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+#bubble::after { content: ""; position: absolute; bottom: -8px; left: 50%; border: 8px solid transparent; border-top-color: #fff; border-bottom: 0; }
+#bubble[hidden] { display: none; }
+
+#k .eyes-closed, #k .zzz, #k .mouth { display: none; }
+#k.idle { animation: breathe 3.2s ease-in-out infinite; transform-origin: 50% 100%; }
+#k.walk { animation: bob .5s ease-in-out infinite; transform-origin: 50% 100%; }
+#k.talk .mouth { display: block; animation: talk .25s ease-in-out infinite alternate; transform-origin: 60px 78px; }
+#k.sleep .eyes, #k.paused .eyes { display: none; }
+#k.sleep .eyes-closed, #k.paused .eyes-closed { display: block; }
+#k.sleep .zzz { display: block; animation: float 2.4s ease-in-out infinite; }
+#k.drowsy .eyes { transform: scaleY(.55); transform-origin: 60px 64px; }
+#k.paused { filter: grayscale(.8) opacity(.7); }
+#k.sleep { filter: brightness(.85); }
+
+@keyframes breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.02, 1.03); } }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes talk { from { transform: scaleY(1); } to { transform: scaleY(2.6); } }
+@keyframes float { 0%, 100% { transform: translateY(0); opacity: .9; } 50% { transform: translateY(-6px); opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { #k, #walker { animation: none !important; transition: none !important; } }

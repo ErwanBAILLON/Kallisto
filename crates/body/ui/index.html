@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Kallisto</title>
+  <link rel="stylesheet" href="kallisto.css">
+</head>
+<body>
+  <div id="stage">
+    <div id="bubble" hidden></div>
+    <div id="walker">
+      <svg id="k" class="awake idle" viewBox="0 0 120 160" width="120" height="160" aria-label="Kallisto">
+        <ellipse cx="60" cy="152" rx="26" ry="5" fill="rgba(0,0,0,.18)"/>
+        <path d="M34 150 Q34 92 60 92 Q86 92 86 150 Z" fill="#6c4bd8"/>
+        <circle cx="60" cy="62" r="30" fill="#f2d3b8"/>
+        <path d="M28 62 Q28 26 60 26 Q92 26 92 62 Q80 44 60 44 Q40 44 28 62 Z" fill="#2b1b4d"/>
+        <g class="eyes"><circle cx="48" cy="64" r="3.5" fill="#2b1b4d"/><circle cx="72" cy="64" r="3.5" fill="#2b1b4d"/></g>
+        <g class="eyes-closed"><path d="M44 65 Q48 69 52 65" stroke="#2b1b4d" stroke-width="2.5" fill="none"/><path d="M68 65 Q72 69 76 65" stroke="#2b1b4d" stroke-width="2.5" fill="none"/></g>
+        <ellipse class="mouth" cx="60" cy="78" rx="6" ry="2" fill="#a04a4a"/>
+        <circle cx="60" cy="112" r="6" fill="#b9a6ff" class="core"/>
+        <text class="zzz" x="92" y="40" font-size="20" fill="#6c4bd8">z z</text>
+      </svg>
+    </div>
+  </div>
+  <script src="logic.js"></script>
+  <script src="kallisto.js"></script>
+</body>
+</html>
