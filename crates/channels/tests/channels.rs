@@ -1,4 +1,5 @@
-use kallisto_channels::hub::Hub;
+use kallisto_channels::hub::{origin_allowed, Hub};
+use tungstenite::client::IntoClientRequest;
 use kallisto_channels::telegram::*;
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -70,4 +71,27 @@ fn hub_forgets_disconnected_bodies() {
         hub.broadcast("{}");
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+fn connect_with_origin(port: u16, origin: &str) -> Result<(), tungstenite::Error> {
+    let mut req = format!("ws://127.0.0.1:{port}").into_client_request().unwrap();
+    req.headers_mut().insert("Origin", origin.parse().unwrap());
+    tungstenite::connect(req).map(|_| ())
+}
+
+#[test]
+fn only_the_tauri_origin_or_no_origin_may_listen() {
+    assert!(origin_allowed(None, &[]));
+    assert!(origin_allowed(Some("tauri://localhost"), &[]));
+    assert!(origin_allowed(Some("http://tauri.localhost"), &[]));
+    assert!(!origin_allowed(Some("https://evil.example"), &[]));
+    assert!(!origin_allowed(Some("null"), &[]));
+    assert!(origin_allowed(Some("http://dev.local:1420"), &["http://dev.local:1420".to_string()]));
+}
+
+#[test]
+fn a_web_page_cannot_open_the_websocket_but_the_body_can() {
+    let hub = Hub::start("127.0.0.1:0").unwrap();
+    assert!(connect_with_origin(hub.port(), "https://evil.example").is_err());
+    assert!(connect_with_origin(hub.port(), "http://tauri.localhost").is_ok());
 }
