@@ -18,3 +18,11 @@ pub fn next_backoff(prev_secs: u64, ran_secs: u64) -> u64 {
         (prev_secs * 2).clamp(1, 30)
     }
 }
+
+/// A fresh 256-bit secret as 64 hex characters, from the operating system's
+/// random source. The supervisor hands it to every service it starts.
+pub fn new_token() -> String {
+    let mut bytes = [0u8; 32];
+    getrandom::getrandom(&mut bytes).expect("kallisto: the OS has no random source");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}

@@ -68,7 +68,9 @@ fn policy_client_fails_closed_when_the_service_is_down() {
 #[test]
 fn policy_service_rejects_garbage_with_400() {
     let srv = serve("127.0.0.1:0", policy_handler(Policy::new(SpeechPolicy::default()))).unwrap();
-    let res = ureq::post(&format!("{}/v1/check", srv.url())).send_string("{\"request\":{\"kind\":\"click\"}}");
+    let res = ureq::post(&format!("{}/v1/check", srv.url()))
+        .set("Content-Type", "application/json")
+        .send_string("{\"request\":{\"kind\":\"click\"}}");
     match res {
         Err(ureq::Error::Status(400, _)) => {}
         other => panic!("{other:?}"),

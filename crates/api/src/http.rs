@@ -25,22 +25,34 @@ impl std::error::Error for ApiError {}
 pub struct Http {
     base: String,
     agent: ureq::Agent,
+    token: Option<String>,
 }
 
 impl Http {
+    /// Uses the token from `KALLISTO_TOKEN`, if set.
     pub fn new(base: impl Into<String>, timeout: Duration) -> Self {
+        Self::with_token(base, timeout, crate::server::token_from_env())
+    }
+
+    pub fn with_token(base: impl Into<String>, timeout: Duration, token: Option<String>) -> Self {
         let agent = ureq::AgentBuilder::new().timeout(timeout).build();
-        Self { base: base.into().trim_end_matches('/').to_owned(), agent }
+        Self { base: base.into().trim_end_matches('/').to_owned(), agent, token }
+    }
+
+    fn auth(&self, req: ureq::Request) -> ureq::Request {
+        match &self.token {
+            Some(t) => req.set(crate::server::TOKEN_HEADER, t),
+            None => req,
+        }
     }
 
     pub fn get(&self, path: &str) -> Result<Value, ApiError> {
-        finish(self.agent.get(&format!("{}{}", self.base, path)).call())
+        finish(self.auth(self.agent.get(&format!("{}{}", self.base, path))).call())
     }
 
     pub fn post(&self, path: &str, body: &Value) -> Result<Value, ApiError> {
         finish(
-            self.agent
-                .post(&format!("{}{}", self.base, path))
+            self.auth(self.agent.post(&format!("{}{}", self.base, path)))
                 .set("Content-Type", "application/json")
                 .send_string(&body.to_string()),
         )

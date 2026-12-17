@@ -54,7 +54,10 @@ pub fn policy_handler(policy: Policy) -> impl Fn(Req) -> Reply + Send + Sync + '
 
 pub fn memory_handler(mem: Memory) -> impl Fn(Req) -> Reply + Send + Sync + 'static {
     move |req: Req| unwrap_reply((|| {
-        let io = |e: std::io::Error| Reply::error(500, e);
+        let io = |e: std::io::Error| {
+            let status = if e.kind() == std::io::ErrorKind::InvalidInput { 400 } else { 500 };
+            Reply::error(status, e)
+        };
         match (req.method.as_str(), req.path.as_str()) {
             ("GET", "/healthz") => Ok(Reply::json(json!({ "ok": true }))),
             ("POST", "/v1/journal") => {

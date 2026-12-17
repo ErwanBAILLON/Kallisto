@@ -12,3 +12,4 @@ path = "src/main.rs"
 
 [dependencies]
 ctrlc = "3"
+getrandom = "0.2"
