@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTFLAGS: -D warnings
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: toolchain
+        shell: bash
+        run: rustc --version && cargo --version && node --version
+      - name: fmt
+        shell: bash
+        run: scripts/ci-run.sh fmt cargo fmt --all -- --check
+      - name: clippy
+        shell: bash
+        run: scripts/ci-run.sh clippy cargo clippy --workspace --all-targets -- -D warnings
+      - name: tests
+        shell: bash
+        run: scripts/ci-run.sh tests cargo test --workspace
+      - name: body logic
+        shell: bash
+        run: scripts/ci-run.sh body-logic bash -c 'cd crates/body/ui && node --test'
+      - name: smoke (real processes, fake model)
+        shell: bash
+        run: scripts/ci-run.sh smoke bash scripts/smoke.sh
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: toolchain
+        shell: bash
+        run: rustc --version && cargo --version && node --version
+      - name: build services
+        shell: bash
+        run: scripts/ci-run.sh build cargo build --release --workspace
+      - name: tests
+        shell: bash
+        run: scripts/ci-run.sh tests cargo test --workspace
+      - name: smoke (real processes, fake model)
+        shell: bash
+        run: scripts/ci-run.sh smoke bash scripts/smoke.sh
+      - name: build the body (Tauri, WebView2)
+        shell: bash
+        run: scripts/ci-run.sh body cargo build --release --manifest-path crates/body/src-tauri/Cargo.toml

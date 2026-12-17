@@ -83,3 +83,12 @@ fn idle_is_unknown_off_windows() {
         assert_eq!(idle_secs(), None);
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn idle_time_does_not_panic_on_windows() {
+    // On a CI runner there may be no interactive session; either answer is fine,
+    // but asking must never crash. The value is printed for the logs.
+    let v = idle_secs();
+    println!("idle_secs on this machine: {v:?}");
+}
