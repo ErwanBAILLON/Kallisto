@@ -9,7 +9,8 @@ use kallisto_cortex::ClaudeCli;
 fn main() {
     let bind = env_or("KALLISTO_CORTEX_BIND", "127.0.0.1:7103");
     let cmd = env_or("KALLISTO_CLAUDE_CMD", "claude");
-    let h = serve(&bind, cortex_handler(ClaudeCli::new(cmd, PERSONA))).expect("cortex: cannot bind");
+    let h =
+        serve(&bind, cortex_handler(ClaudeCli::new(cmd, PERSONA))).expect("cortex: cannot bind");
     eprintln!("kallisto-cortex listening on {}", h.url());
     loop {
         std::thread::park();

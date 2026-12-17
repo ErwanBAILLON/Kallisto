@@ -1,7 +1,7 @@
 //! Thirty simulated days in a blink: a fake cortex, a fast clock, alert
 //! storms. The budget and the speech limits must hold every single day.
 
-use kallisto_core::{Config, Engine, EnergyConfig, Event, LocalPolicy, Outgoing};
+use kallisto_core::{Config, EnergyConfig, Engine, Event, LocalPolicy, Outgoing};
 use kallisto_cortex::{FakeCortex, Intention, Thought};
 use kallisto_memory::Memory;
 use kallisto_policy::SpeechPolicy;
@@ -20,19 +20,39 @@ fn run(cap: u64) -> Report {
     let mem = Memory::open(dir.path()).unwrap();
     let cortex = FakeCortex::repeating(Thought {
         intentions: vec![
-            Intention::Say { text: "je pense a toi".into() },
-            Intention::Note { text: "une idee".into() },
-            Intention::Summary { text: "resume".into() },
+            Intention::Say {
+                text: "je pense a toi".into(),
+            },
+            Intention::Note {
+                text: "une idee".into(),
+            },
+            Intention::Summary {
+                text: "resume".into(),
+            },
         ],
         tokens_used: 3000,
     });
     let cfg = Config {
-        energy: EnergyConfig { daily_token_cap: cap, ..EnergyConfig::default() },
+        energy: EnergyConfig {
+            daily_token_cap: cap,
+            ..EnergyConfig::default()
+        },
         ..Config::default()
     };
-    let mut e = Engine::new(cortex, mem, LocalPolicy::new(SpeechPolicy::default()), cfg, D0).unwrap();
+    let mut e = Engine::new(
+        cortex,
+        mem,
+        LocalPolicy::new(SpeechPolicy::default()),
+        cfg,
+        D0,
+    )
+    .unwrap();
 
-    let mut report = Report { max_tokens_in_a_day: 0, max_spontaneous_in_a_day: 0, wakes: 0 };
+    let mut report = Report {
+        max_tokens_in_a_day: 0,
+        max_spontaneous_in_a_day: 0,
+        wakes: 0,
+    };
     let mut spontaneous_today = 0u32;
     let mut current_day = 0i64;
     for step in 0..(30 * 86_400 / STEP) {
@@ -60,7 +80,10 @@ fn run(cap: u64) -> Report {
         // A CI failure once a day at 11:00.
         if hour == 11 && now.rem_euclid(3600) == 0 {
             let out = e.handle(Event::ci_failed("build"), now);
-            spontaneous_today += out.iter().filter(|o| matches!(o, Outgoing::Bubble(_) | Outgoing::Telegram(_))).count() as u32;
+            spontaneous_today += out
+                .iter()
+                .filter(|o| matches!(o, Outgoing::Bubble(_) | Outgoing::Telegram(_)))
+                .count() as u32;
         }
         let out = e.handle(Event::tick(), now);
         spontaneous_today += out.len() as u32;
@@ -76,13 +99,25 @@ fn run(cap: u64) -> Report {
 #[test]
 fn default_budget_and_speech_limits_hold_for_thirty_days() {
     let r = run(EnergyConfig::default().daily_token_cap);
-    assert!(r.max_tokens_in_a_day <= 150_000, "tokens/day {}", r.max_tokens_in_a_day);
-    assert!(r.max_spontaneous_in_a_day <= 2, "spontaneous/day {}", r.max_spontaneous_in_a_day);
+    assert!(
+        r.max_tokens_in_a_day <= 150_000,
+        "tokens/day {}",
+        r.max_tokens_in_a_day
+    );
+    assert!(
+        r.max_spontaneous_in_a_day <= 2,
+        "spontaneous/day {}",
+        r.max_spontaneous_in_a_day
+    );
     assert!(r.wakes > 30, "she should actually live: {} wakes", r.wakes);
 }
 
 #[test]
 fn a_tight_cap_is_never_exceeded_even_under_alert_storms() {
     let r = run(20_000);
-    assert!(r.max_tokens_in_a_day <= 20_000, "tokens/day {}", r.max_tokens_in_a_day);
+    assert!(
+        r.max_tokens_in_a_day <= 20_000,
+        "tokens/day {}",
+        r.max_tokens_in_a_day
+    );
 }

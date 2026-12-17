@@ -1,10 +1,10 @@
-use crate::card::{build_sleep_card, build_wake_card, Proprioception};
+use crate::card::{build_sleep_card, build_wake_card, Proprioception, WakeInputs};
 use crate::drives::Drives;
 use crate::energy::{Energy, EnergyConfig, Vitality};
 use crate::event::Event;
+use crate::ports::{MemoryPort, PolicyPort};
 use crate::scheduler::{Decision, Scheduler, SchedulerConfig};
 use kallisto_cortex::{Cortex, Intention};
-use crate::ports::{MemoryPort, PolicyPort};
 use kallisto_policy::{Context, Request, Verdict};
 use std::io;
 
@@ -120,7 +120,10 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
     }
 
     fn log(&self, now: i64, line: &str) {
-        if let Err(e) = self.memory.append_journal(&day_string(now), &time_string(now), line) {
+        if let Err(e) = self
+            .memory
+            .append_journal(&day_string(now), &time_string(now), line)
+        {
             eprintln!("kallisto: journal write failed: {e}");
         }
     }
@@ -150,20 +153,32 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
         if self.paused {
             return vec![];
         }
-        if self.scheduler.decide(&self.energy, &self.drives, &event, now) != Decision::Wake {
+        if self
+            .scheduler
+            .decide(&self.energy, &self.drives, &event, now)
+            != Decision::Wake
+        {
             return vec![];
         }
         let (dominant, _) = self.drives.dominant();
-        let card = build_wake_card(
-            &self.memory.read_self().unwrap_or_default(),
-            &self.memory.read_user().unwrap_or_default(),
-            &self.energy,
-            &self.drives,
-            &event,
-            &self.memory.journal_tail(&day_string(now), 30).unwrap_or_default(),
-            &self.proprio(now),
-            &time_string(now),
-        );
+        let self_md = self.memory.read_self().unwrap_or_default();
+        let user_md = self.memory.read_user().unwrap_or_default();
+        let journal_tail = self
+            .memory
+            .journal_tail(&day_string(now), 30)
+            .unwrap_or_default();
+        let proprio = self.proprio(now);
+        let time_label = time_string(now);
+        let card = build_wake_card(&WakeInputs {
+            self_md: &self_md,
+            user_md: &user_md,
+            energy: &self.energy,
+            drives: &self.drives,
+            event: &event,
+            journal_tail: &journal_tail,
+            proprio: &proprio,
+            time_label: &time_label,
+        });
         self.scheduler.record_wake(now);
         let thought = match self.cortex.think(&card) {
             Ok(t) => t,
@@ -173,7 +188,10 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             }
         };
         self.energy.spend(thought.tokens_used);
-        self.log(now, &format!("reveil ({}), pulsion {}", event.describe(), dominant.name()));
+        self.log(
+            now,
+            &format!("reveil ({}), pulsion {}", event.describe(), dominant.name()),
+        );
         if !event.is_urgent() {
             self.drives.satisfy(dominant);
         }
@@ -192,7 +210,9 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
         };
         match intention {
             Intention::Say { text: t } | Intention::Ask { question: t } => {
-                let req = Request::Say { spontaneous: !event.is_urgent() };
+                let req = Request::Say {
+                    spontaneous: !event.is_urgent(),
+                };
                 match self.policy.check(&req, &ctx) {
                     Verdict::Allow => {
                         self.log(now, &format!("dit: {t}"));
@@ -210,7 +230,9 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             Intention::SetGoal { text } => self.log(now, &format!("but: {text}")),
             Intention::Sleep => self.log(now, "dort un peu"),
             // Consolidation intentions only make sense while sleeping.
-            Intention::Summary { .. } | Intention::Lesson { .. } | Intention::ProposeSelf { .. } => {}
+            Intention::Summary { .. }
+            | Intention::Lesson { .. }
+            | Intention::ProposeSelf { .. } => {}
         }
     }
 
@@ -236,7 +258,10 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             &self.memory.read_self().unwrap_or_default(),
             &self.memory.read_user().unwrap_or_default(),
             &target_day,
-            &self.memory.journal_tail(&target_day, 150).unwrap_or_default(),
+            &self
+                .memory
+                .journal_tail(&target_day, 150)
+                .unwrap_or_default(),
             &self.proprio(now),
         );
         let thought = match self.cortex.think(&card) {
@@ -264,7 +289,10 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
         if let Err(e) = self.memory.compact(&day_string(now), 30) {
             eprintln!("kallisto: compaction failed: {e}");
         }
-        self.log(now, &format!("sommeil: {kept} element(s) consolides pour {target_day}"));
+        self.log(
+            now,
+            &format!("sommeil: {kept} element(s) consolides pour {target_day}"),
+        );
         true
     }
 }

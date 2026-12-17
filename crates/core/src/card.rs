@@ -38,30 +38,37 @@ impl Proprioception {
 }
 
 fn stable_part(self_md: &str, user_md: &str) -> String {
-    format!("## Qui je suis\n{}\n## Lui\n{}", self_md.trim_end(), user_md.trim_end())
+    format!(
+        "## Qui je suis\n{}\n## Lui\n{}",
+        self_md.trim_end(),
+        user_md.trim_end()
+    )
 }
 
-pub fn build_wake_card(
-    self_md: &str,
-    user_md: &str,
-    energy: &Energy,
-    drives: &Drives,
-    event: &Event,
-    journal_tail: &[String],
-    proprio: &Proprioception,
-    time_label: &str,
-) -> String {
+/// Everything a wake card is made of.
+pub struct WakeInputs<'a> {
+    pub self_md: &'a str,
+    pub user_md: &'a str,
+    pub energy: &'a Energy,
+    pub drives: &'a Drives,
+    pub event: &'a Event,
+    pub journal_tail: &'a [String],
+    pub proprio: &'a Proprioception,
+    pub time_label: &'a str,
+}
+
+pub fn build_wake_card(i: &WakeInputs) -> String {
     format!(
         "{}{}Heure: {}\nEnergie: {:.0}/100 ({})\nPulsions: {}\nCorps: {}\nEvenement: {}\nJournal recent:\n{}\n",
-        stable_part(self_md, user_md),
+        stable_part(i.self_md, i.user_md),
         VARIABLE_MARKER,
-        time_label,
-        energy.value(),
-        energy.vitality().name(),
-        drives.summary(),
-        proprio.describe(),
-        event.describe(),
-        journal_tail.join("\n"),
+        i.time_label,
+        i.energy.value(),
+        i.energy.vitality().name(),
+        i.drives.summary(),
+        i.proprio.describe(),
+        i.event.describe(),
+        i.journal_tail.join("\n"),
     )
 }
 

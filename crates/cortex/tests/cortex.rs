@@ -1,20 +1,39 @@
-use kallisto_cortex::{parse_cli_output, parse_intentions, Cortex, CortexError, FakeCortex, Intention, Thought};
+use kallisto_cortex::{
+    parse_cli_output, parse_intentions, Cortex, CortexError, FakeCortex, Intention, Thought,
+};
 
 #[test]
 fn parses_plain_json() {
-    let got = parse_intentions(r#"{"intentions":[{"type":"say","text":"Bonjour"},{"type":"sleep"}]}"#).unwrap();
-    assert_eq!(got, vec![Intention::Say { text: "Bonjour".into() }, Intention::Sleep]);
+    let got =
+        parse_intentions(r#"{"intentions":[{"type":"say","text":"Bonjour"},{"type":"sleep"}]}"#)
+            .unwrap();
+    assert_eq!(
+        got,
+        vec![
+            Intention::Say {
+                text: "Bonjour".into()
+            },
+            Intention::Sleep
+        ]
+    );
 }
 
 #[test]
 fn tolerates_prose_and_code_fences() {
-    let text = "Voici:\n```json\n{\"intentions\":[{\"type\":\"note\",\"text\":\"ok\"}]}\n```\nVoila.";
-    assert_eq!(parse_intentions(text).unwrap(), vec![Intention::Note { text: "ok".into() }]);
+    let text =
+        "Voici:\n```json\n{\"intentions\":[{\"type\":\"note\",\"text\":\"ok\"}]}\n```\nVoila.";
+    assert_eq!(
+        parse_intentions(text).unwrap(),
+        vec![Intention::Note { text: "ok".into() }]
+    );
 }
 
 #[test]
 fn rejects_text_without_json_and_unknown_types() {
-    assert!(matches!(parse_intentions("rien"), Err(CortexError::Parse(_))));
+    assert!(matches!(
+        parse_intentions("rien"),
+        Err(CortexError::Parse(_))
+    ));
     assert!(matches!(
         parse_intentions(r#"{"intentions":[{"type":"click","x":1}]}"#),
         Err(CortexError::Parse(_))
@@ -41,7 +60,10 @@ fn cli_error_envelope_becomes_an_api_error() {
 
 #[test]
 fn fake_cortex_counts_calls_and_follows_its_script() {
-    let t = Thought { intentions: vec![Intention::Sleep], tokens_used: 10 };
+    let t = Thought {
+        intentions: vec![Intention::Sleep],
+        tokens_used: 10,
+    };
     let f = FakeCortex::scripted(vec![Ok(t.clone()), Err("boom".into())]);
     assert_eq!(f.think("a").unwrap(), t);
     assert!(f.think("b").is_err());

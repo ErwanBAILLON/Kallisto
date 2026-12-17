@@ -1,8 +1,8 @@
 use kallisto_channels::hub::{origin_allowed, Hub};
-use tungstenite::client::IntoClientRequest;
 use kallisto_channels::telegram::*;
 use serde_json::json;
 use std::time::{Duration, Instant};
+use tungstenite::client::IntoClientRequest;
 
 #[test]
 fn parses_updates_and_computes_the_next_offset() {
@@ -15,12 +15,21 @@ fn parses_updates_and_computes_the_next_offset() {
     assert_eq!(
         msgs,
         vec![
-            Incoming { chat_id: 42, text: "salut".into() },
-            Incoming { chat_id: 43, text: "/stop".into() }
+            Incoming {
+                chat_id: 42,
+                text: "salut".into()
+            },
+            Incoming {
+                chat_id: 43,
+                text: "/stop".into()
+            }
         ]
     );
     assert_eq!(next, Some(13));
-    assert_eq!(parse_updates(&json!({"ok":true,"result":[]})), (vec![], None));
+    assert_eq!(
+        parse_updates(&json!({"ok":true,"result":[]})),
+        (vec![], None)
+    );
 }
 
 #[test]
@@ -30,7 +39,10 @@ fn classifies_commands_and_checks_the_chat() {
     assert_eq!(classify("/status"), Command::Status);
     assert_eq!(classify("bonjour"), Command::Say("bonjour".into()));
     assert!(is_authorized(42, 42));
-    assert!(!is_authorized(43, 42), "strangers cannot stop or talk to her");
+    assert!(
+        !is_authorized(43, 42),
+        "strangers cannot stop or talk to her"
+    );
 }
 
 #[test]
@@ -52,7 +64,10 @@ fn hub_broadcasts_to_a_connected_body() {
     }
     hub.broadcast(r#"{"kind":"bubble","text":"coucou"}"#);
     let msg = ws.read().unwrap();
-    assert_eq!(msg.into_text().unwrap(), r#"{"kind":"bubble","text":"coucou"}"#);
+    assert_eq!(
+        msg.into_text().unwrap(),
+        r#"{"kind":"bubble","text":"coucou"}"#
+    );
 }
 
 #[test]
@@ -74,7 +89,9 @@ fn hub_forgets_disconnected_bodies() {
 }
 
 fn connect_with_origin(port: u16, origin: &str) -> Result<(), tungstenite::Error> {
-    let mut req = format!("ws://127.0.0.1:{port}").into_client_request().unwrap();
+    let mut req = format!("ws://127.0.0.1:{port}")
+        .into_client_request()
+        .unwrap();
     req.headers_mut().insert("Origin", origin.parse().unwrap());
     tungstenite::connect(req).map(|_| ())
 }
@@ -86,7 +103,10 @@ fn only_the_tauri_origin_or_no_origin_may_listen() {
     assert!(origin_allowed(Some("http://tauri.localhost"), &[]));
     assert!(!origin_allowed(Some("https://evil.example"), &[]));
     assert!(!origin_allowed(Some("null"), &[]));
-    assert!(origin_allowed(Some("http://dev.local:1420"), &["http://dev.local:1420".to_string()]));
+    assert!(origin_allowed(
+        Some("http://dev.local:1420"),
+        &["http://dev.local:1420".to_string()]
+    ));
 }
 
 #[test]

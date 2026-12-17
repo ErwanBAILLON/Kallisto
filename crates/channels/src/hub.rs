@@ -8,7 +8,11 @@ use tungstenite::Message;
 /// Origins a browser may present when it is the Tauri body. A web page on
 /// the open internet presents its own origin and is refused (cross-site
 /// WebSocket hijacking). Clients with no Origin header are not browsers.
-const TAURI_ORIGINS: [&str; 3] = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
+const TAURI_ORIGINS: [&str; 3] = [
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+];
 
 pub fn origin_allowed(origin: Option<&str>, extra: &[String]) -> bool {
     match origin {
@@ -44,7 +48,9 @@ impl Hub {
                 let registry = registry.clone();
                 let extra = extra.clone();
                 thread::spawn(move || {
-                    let check = |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
+                    let check = |req: &Request,
+                                 resp: Response|
+                     -> Result<Response, ErrorResponse> {
                         let origin = req.headers().get("Origin").and_then(|v| v.to_str().ok());
                         if origin_allowed(origin, &extra) {
                             Ok(resp)
@@ -56,7 +62,9 @@ impl Hub {
                                 .unwrap())
                         }
                     };
-                    let Ok(mut ws) = tungstenite::accept_hdr(stream, check) else { return };
+                    let Ok(mut ws) = tungstenite::accept_hdr(stream, check) else {
+                        return;
+                    };
                     let (tx, rx) = mpsc::channel::<String>();
                     registry.lock().unwrap().push(tx);
                     for msg in rx {
@@ -80,6 +88,9 @@ impl Hub {
 
     /// Send `json` to every connected body; dead connections are dropped.
     pub fn broadcast(&self, json: &str) {
-        self.clients.lock().unwrap().retain(|c| c.send(json.to_owned()).is_ok());
+        self.clients
+            .lock()
+            .unwrap()
+            .retain(|c| c.send(json.to_owned()).is_ok());
     }
 }

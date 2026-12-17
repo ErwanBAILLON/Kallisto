@@ -63,7 +63,11 @@ pub struct Policy {
 
 impl Policy {
     pub fn new(cfg: SpeechPolicy) -> Self {
-        Self { cfg, day: i64::MIN, spontaneous_today: 0 }
+        Self {
+            cfg,
+            day: i64::MIN,
+            spontaneous_today: 0,
+        }
     }
 
     /// Decide on a request. An allowed spontaneous `Say` counts toward the

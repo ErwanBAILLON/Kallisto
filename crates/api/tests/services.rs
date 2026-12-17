@@ -2,7 +2,9 @@
 //! through the real clients: this is the microservice boundary itself.
 
 use kallisto_api::clients::{HttpBrain, HttpCortex, HttpGateway, HttpMemory, HttpPolicy};
-use kallisto_api::handlers::{brain_handler, cortex_handler, gateway_handler, memory_handler, policy_handler};
+use kallisto_api::handlers::{
+    brain_handler, cortex_handler, gateway_handler, memory_handler, policy_handler,
+};
 use kallisto_api::server::serve;
 use kallisto_core::{Config, Engine, MemoryPort, Outgoing, PolicyPort};
 use kallisto_cortex::{Cortex, CortexError, FakeCortex, Intention, Thought};
@@ -21,7 +23,11 @@ fn say(t: &str) -> Intention {
 #[test]
 fn memory_service_round_trips_every_operation() {
     let dir = tempfile::tempdir().unwrap();
-    let srv = serve("127.0.0.1:0", memory_handler(Memory::open(dir.path()).unwrap())).unwrap();
+    let srv = serve(
+        "127.0.0.1:0",
+        memory_handler(Memory::open(dir.path()).unwrap()),
+    )
+    .unwrap();
     let m = HttpMemory::new(&srv.url());
 
     m.append_journal("2026-12-15", "10:00", "bonjour").unwrap();
@@ -42,23 +48,47 @@ fn memory_service_round_trips_every_operation() {
 
 #[test]
 fn policy_service_decides_and_counts_across_calls() {
-    let srv = serve("127.0.0.1:0", policy_handler(Policy::new(SpeechPolicy::default()))).unwrap();
+    let srv = serve(
+        "127.0.0.1:0",
+        policy_handler(Policy::new(SpeechPolicy::default())),
+    )
+    .unwrap();
     let p = HttpPolicy::new(&srv.url());
-    let ctx = Context { day: 1, hour_local: 10, user_busy: false };
+    let ctx = Context {
+        day: 1,
+        hour_local: 10,
+        user_busy: false,
+    };
     let spontaneous = Request::Say { spontaneous: true };
     assert_eq!(p.check(&spontaneous, &ctx), Verdict::Allow);
     assert_eq!(p.check(&spontaneous, &ctx), Verdict::Allow);
-    assert_eq!(p.check(&spontaneous, &ctx), Verdict::Deny(DenyReason::DailyLimit));
-    let night = Context { hour_local: 3, ..ctx };
-    assert_eq!(p.check(&spontaneous, &Context { day: 2, ..night }), Verdict::Deny(DenyReason::QuietHours));
+    assert_eq!(
+        p.check(&spontaneous, &ctx),
+        Verdict::Deny(DenyReason::DailyLimit)
+    );
+    let night = Context {
+        hour_local: 3,
+        ..ctx
+    };
+    assert_eq!(
+        p.check(&spontaneous, &Context { day: 2, ..night }),
+        Verdict::Deny(DenyReason::QuietHours)
+    );
 }
 
 #[test]
 fn policy_client_fails_closed_when_the_service_is_down() {
     // Nothing listens on port 1.
     let p = HttpPolicy::new("http://127.0.0.1:1");
-    let ctx = Context { day: 1, hour_local: 10, user_busy: false };
-    assert_eq!(p.check(&Request::Note, &ctx), Verdict::Deny(DenyReason::Unavailable));
+    let ctx = Context {
+        day: 1,
+        hour_local: 10,
+        user_busy: false,
+    };
+    assert_eq!(
+        p.check(&Request::Note, &ctx),
+        Verdict::Deny(DenyReason::Unavailable)
+    );
     assert_eq!(
         p.check(&Request::Say { spontaneous: false }, &ctx),
         Verdict::Deny(DenyReason::Unavailable)
@@ -67,7 +97,11 @@ fn policy_client_fails_closed_when_the_service_is_down() {
 
 #[test]
 fn policy_service_rejects_garbage_with_400() {
-    let srv = serve("127.0.0.1:0", policy_handler(Policy::new(SpeechPolicy::default()))).unwrap();
+    let srv = serve(
+        "127.0.0.1:0",
+        policy_handler(Policy::new(SpeechPolicy::default())),
+    )
+    .unwrap();
     let res = ureq::post(&format!("{}/v1/check", srv.url()))
         .set("Content-Type", "application/json")
         .send_string("{\"request\":{\"kind\":\"click\"}}");
@@ -80,7 +114,10 @@ fn policy_service_rejects_garbage_with_400() {
 #[test]
 fn cortex_service_returns_thoughts_and_maps_errors() {
     let fake = FakeCortex::scripted(vec![
-        Ok(Thought { intentions: vec![say("salut")], tokens_used: 42 }),
+        Ok(Thought {
+            intentions: vec![say("salut")],
+            tokens_used: 42,
+        }),
         Err("quota".into()),
     ]);
     let srv = serve("127.0.0.1:0", cortex_handler(fake)).unwrap();
@@ -104,8 +141,16 @@ struct Stack {
 
 fn stack(cortex: FakeCortex, policy_url: Option<String>) -> Stack {
     let dir = tempfile::tempdir().unwrap();
-    let mem_srv = serve("127.0.0.1:0", memory_handler(Memory::open(dir.path()).unwrap())).unwrap();
-    let pol_srv = serve("127.0.0.1:0", policy_handler(Policy::new(SpeechPolicy::default()))).unwrap();
+    let mem_srv = serve(
+        "127.0.0.1:0",
+        memory_handler(Memory::open(dir.path()).unwrap()),
+    )
+    .unwrap();
+    let pol_srv = serve(
+        "127.0.0.1:0",
+        policy_handler(Policy::new(SpeechPolicy::default())),
+    )
+    .unwrap();
     let cor_srv = serve("127.0.0.1:0", cortex_handler(cortex)).unwrap();
 
     let engine = Engine::new(
@@ -130,36 +175,62 @@ fn stack(cortex: FakeCortex, policy_url: Option<String>) -> Stack {
     };
     let brain = serve(
         "127.0.0.1:0",
-        brain_handler(engine, Arc::new(move |o: &Outgoing| sink.lock().unwrap().push(o.clone())), clock),
+        brain_handler(
+            engine,
+            Arc::new(move |o: &Outgoing| sink.lock().unwrap().push(o.clone())),
+            clock,
+        ),
     )
     .unwrap();
-    Stack { brain_url: brain.url(), delivered, _dir: dir, _servers: vec![mem_srv, pol_srv, cor_srv, brain] }
+    Stack {
+        brain_url: brain.url(),
+        delivered,
+        _dir: dir,
+        _servers: vec![mem_srv, pol_srv, cor_srv, brain],
+    }
 }
 
 #[test]
 fn a_user_message_travels_through_every_service_and_comes_back() {
     let s = stack(
-        FakeCortex::repeating(Thought { intentions: vec![say("Je suis la.")], tokens_used: 3000 }),
+        FakeCortex::repeating(Thought {
+            intentions: vec![say("Je suis la.")],
+            tokens_used: 3000,
+        }),
         None,
     );
     let brain = HttpBrain::new(&s.brain_url);
     brain.presence(true, false).unwrap();
     brain.event("user_message", "tu es la ?").unwrap();
-    assert_eq!(*s.delivered.lock().unwrap(), vec![Outgoing::Bubble("Je suis la.".into())]);
+    assert_eq!(
+        *s.delivered.lock().unwrap(),
+        vec![Outgoing::Bubble("Je suis la.".into())]
+    );
     let status = brain.status().unwrap();
     assert_eq!(status["paused"], false);
     assert_eq!(status["tokens_today"], 3000);
     assert_eq!(status["vitality"], "awake");
 
     // The journal was written by the memory service during the wake.
-    let journal = std::fs::read_dir(s._dir.path().join("journal")).unwrap().next().unwrap().unwrap().path();
+    let journal = std::fs::read_dir(s._dir.path().join("journal"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
     let text = std::fs::read_to_string(journal).unwrap();
     assert!(text.contains("dit: Je suis la."));
 }
 
 #[test]
 fn pause_over_http_silences_the_brain() {
-    let s = stack(FakeCortex::repeating(Thought { intentions: vec![say("x")], tokens_used: 10 }), None);
+    let s = stack(
+        FakeCortex::repeating(Thought {
+            intentions: vec![say("x")],
+            tokens_used: 10,
+        }),
+        None,
+    );
     let brain = HttpBrain::new(&s.brain_url);
     brain.set_paused(true).unwrap();
     brain.event("alert", "pod down").unwrap();
@@ -173,7 +244,10 @@ fn pause_over_http_silences_the_brain() {
 #[test]
 fn a_dead_policy_service_silences_her_instead_of_freeing_her() {
     let s = stack(
-        FakeCortex::repeating(Thought { intentions: vec![say("x")], tokens_used: 10 }),
+        FakeCortex::repeating(Thought {
+            intentions: vec![say("x")],
+            tokens_used: 10,
+        }),
         Some("http://127.0.0.1:1".into()),
     );
     let brain = HttpBrain::new(&s.brain_url);
@@ -183,7 +257,13 @@ fn a_dead_policy_service_silences_her_instead_of_freeing_her() {
 
 #[test]
 fn brain_rejects_unknown_event_kinds() {
-    let s = stack(FakeCortex::repeating(Thought { intentions: vec![], tokens_used: 0 }), None);
+    let s = stack(
+        FakeCortex::repeating(Thought {
+            intentions: vec![],
+            tokens_used: 0,
+        }),
+        None,
+    );
     let brain = HttpBrain::new(&s.brain_url);
     assert!(brain.event("click", "x").is_err());
 }
@@ -196,12 +276,17 @@ fn gateway_delivers_to_the_requested_channel_and_reports_failures() {
         if channel == "telegram" && text == "fail" {
             return Err("telegram down".to_string());
         }
-        sink.lock().unwrap().push((channel.to_owned(), text.to_owned()));
+        sink.lock()
+            .unwrap()
+            .push((channel.to_owned(), text.to_owned()));
         Ok(())
     });
     let srv = serve("127.0.0.1:0", gateway_handler(send)).unwrap();
     let g = HttpGateway::new(&srv.url());
     g.deliver("bubble", "coucou").unwrap();
     assert!(g.deliver("telegram", "fail").is_err());
-    assert_eq!(*seen.lock().unwrap(), vec![("bubble".to_string(), "coucou".to_string())]);
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![("bubble".to_string(), "coucou".to_string())]
+    );
 }

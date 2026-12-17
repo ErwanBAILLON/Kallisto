@@ -36,7 +36,11 @@ impl Http {
 
     pub fn with_token(base: impl Into<String>, timeout: Duration, token: Option<String>) -> Self {
         let agent = ureq::AgentBuilder::new().timeout(timeout).build();
-        Self { base: base.into().trim_end_matches('/').to_owned(), agent, token }
+        Self {
+            base: base.into().trim_end_matches('/').to_owned(),
+            agent,
+            token,
+        }
     }
 
     fn auth(&self, req: ureq::Request) -> ureq::Request {
@@ -47,7 +51,10 @@ impl Http {
     }
 
     pub fn get(&self, path: &str) -> Result<Value, ApiError> {
-        finish(self.auth(self.agent.get(&format!("{}{}", self.base, path))).call())
+        finish(
+            self.auth(self.agent.get(&format!("{}{}", self.base, path)))
+                .call(),
+        )
     }
 
     pub fn post(&self, path: &str, body: &Value) -> Result<Value, ApiError> {
@@ -62,15 +69,18 @@ impl Http {
 fn finish(res: Result<ureq::Response, ureq::Error>) -> Result<Value, ApiError> {
     match res {
         Ok(resp) => {
-            let text = resp.into_string().map_err(|e| ApiError::Transport(e.to_string()))?;
+            let text = resp
+                .into_string()
+                .map_err(|e| ApiError::Transport(e.to_string()))?;
             if text.trim().is_empty() {
                 return Ok(Value::Null);
             }
             serde_json::from_str(&text).map_err(|e| ApiError::Transport(format!("bad json: {e}")))
         }
-        Err(ureq::Error::Status(code, resp)) => {
-            Err(ApiError::Status(code, resp.into_string().unwrap_or_default()))
-        }
+        Err(ureq::Error::Status(code, resp)) => Err(ApiError::Status(
+            code,
+            resp.into_string().unwrap_or_default(),
+        )),
         Err(e) => Err(ApiError::Transport(e.to_string())),
     }
 }

@@ -41,7 +41,10 @@ fn main() {
         let mut watches: HashMap<String, CiWatch> = HashMap::new();
         every(120, move || {
             for repo in repos.split(',').map(str::trim).filter(|r| !r.is_empty()) {
-                let endpoint = format!("{}/api/v1/repos/{repo}/actions/runs?limit=1", gitea.trim_end_matches('/'));
+                let endpoint = format!(
+                    "{}/api/v1/repos/{repo}/actions/runs?limit=1",
+                    gitea.trim_end_matches('/')
+                );
                 let answer = ureq::get(&endpoint)
                     .set("Authorization", &format!("token {gitea_token}"))
                     .timeout(Duration::from_secs(10))
@@ -50,7 +53,11 @@ fn main() {
                     .and_then(|r| r.into_string().ok())
                     .and_then(|t| serde_json::from_str(&t).ok());
                 if let Some(run) = answer.as_ref().and_then(parse_latest_run) {
-                    if let Some(msg) = watches.entry(repo.to_owned()).or_default().observe(repo, &run) {
+                    if let Some(msg) = watches
+                        .entry(repo.to_owned())
+                        .or_default()
+                        .observe(repo, &run)
+                    {
                         let _ = HttpBrain::new(&url).event("ci_failed", &msg);
                     }
                 }
@@ -62,8 +69,10 @@ fn main() {
         let (url, kubectl) = (brain_url.clone(), env_or("KALLISTO_KUBECTL", "kubectl"));
         let mut watch = PodWatch::default();
         every(300, move || {
-            let out = Command::new(&kubectl).args(["get", "pods", "-A", "-o", "json"]).output();
-            if let Ok(o) = out.as_ref().map(|o| o) {
+            let out = Command::new(&kubectl)
+                .args(["get", "pods", "-A", "-o", "json"])
+                .output();
+            if let Ok(o) = &out {
                 if let Ok(v) = serde_json::from_slice(&o.stdout) {
                     if let Some(msg) = watch.observe(parse_unhealthy_pods(&v)) {
                         let _ = HttpBrain::new(&url).event("alert", &msg);

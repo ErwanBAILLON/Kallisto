@@ -16,7 +16,11 @@ pub struct SchedulerConfig {
 
 impl Default for SchedulerConfig {
     fn default() -> Self {
-        Self { threshold: 0.9, refractory_secs: 3600, est_tokens: 4000 }
+        Self {
+            threshold: 0.9,
+            refractory_secs: 3600,
+            est_tokens: 4000,
+        }
     }
 }
 
@@ -43,7 +47,10 @@ pub struct Scheduler {
 
 impl Scheduler {
     pub fn new(cfg: SchedulerConfig) -> Self {
-        Self { cfg, last_wake: None }
+        Self {
+            cfg,
+            last_wake: None,
+        }
     }
 
     pub fn est_tokens(&self) -> u64 {

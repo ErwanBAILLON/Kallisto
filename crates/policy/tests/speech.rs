@@ -1,7 +1,11 @@
 use kallisto_policy::{Context, DenyReason, Policy, Request, SpeechPolicy, Verdict};
 
 fn ctx(day: i64, hour: u32, busy: bool) -> Context {
-    Context { day, hour_local: hour, user_busy: busy }
+    Context {
+        day,
+        hour_local: hour,
+        user_busy: busy,
+    }
 }
 
 fn say(spontaneous: bool) -> Request {

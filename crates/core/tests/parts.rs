@@ -1,6 +1,7 @@
-use kallisto_core::card::{build_wake_card, Proprioception, VARIABLE_MARKER};
+use kallisto_core::card::{build_wake_card, Proprioception, WakeInputs, VARIABLE_MARKER};
 use kallisto_core::{
-    Decision, Drive, Drives, Energy, EnergyConfig, Event, Scheduler, SchedulerConfig, SkipReason, Vitality,
+    Decision, Drive, Drives, Energy, EnergyConfig, Event, Scheduler, SchedulerConfig, SkipReason,
+    Vitality,
 };
 
 const H: i64 = 3600;
@@ -32,7 +33,10 @@ fn vitality_thresholds() {
 
 #[test]
 fn daily_cap_blocks_spending_and_resets_next_day() {
-    let cfg = EnergyConfig { daily_token_cap: 10_000, ..EnergyConfig::default() };
+    let cfg = EnergyConfig {
+        daily_token_cap: 10_000,
+        ..EnergyConfig::default()
+    };
     let mut e = Energy::new(cfg, 0);
     assert!(e.can_spend(4000));
     e.spend(4000);
@@ -89,7 +93,10 @@ fn setup() -> (Energy, Drives, Scheduler) {
 #[test]
 fn quiet_tick_does_not_wake() {
     let (e, d, s) = setup();
-    assert_eq!(s.decide(&e, &d, &Event::tick(), 0), Decision::Skip(SkipReason::BelowThreshold));
+    assert_eq!(
+        s.decide(&e, &d, &Event::tick(), 0),
+        Decision::Skip(SkipReason::BelowThreshold)
+    );
 }
 
 #[test]
@@ -98,7 +105,10 @@ fn strong_drive_wakes_then_refractory_blocks() {
     d.bump(Drive::Care, 0.7);
     assert_eq!(s.decide(&e, &d, &Event::tick(), 0), Decision::Wake);
     s.record_wake(0);
-    assert_eq!(s.decide(&e, &d, &Event::tick(), 600), Decision::Skip(SkipReason::Refractory));
+    assert_eq!(
+        s.decide(&e, &d, &Event::tick(), 600),
+        Decision::Skip(SkipReason::Refractory)
+    );
     assert_eq!(s.decide(&e, &d, &Event::tick(), 3600), Decision::Wake);
 }
 
@@ -106,7 +116,10 @@ fn strong_drive_wakes_then_refractory_blocks() {
 fn urgent_events_bypass_threshold_and_refractory() {
     let (e, d, mut s) = setup();
     s.record_wake(0);
-    assert_eq!(s.decide(&e, &d, &Event::user_message("hey"), 10), Decision::Wake);
+    assert_eq!(
+        s.decide(&e, &d, &Event::user_message("hey"), 10),
+        Decision::Wake
+    );
     assert_eq!(s.decide(&e, &d, &Event::alert("x"), 10), Decision::Wake);
 }
 
@@ -114,18 +127,30 @@ fn urgent_events_bypass_threshold_and_refractory() {
 fn drowsy_only_wakes_for_alerts_and_asleep_for_nothing() {
     let (mut e, d, s) = setup();
     e.spend(375 * 80); // 20 units: drowsy
-    assert_eq!(s.decide(&e, &d, &Event::user_message("hey"), 0), Decision::Skip(SkipReason::Drowsy));
+    assert_eq!(
+        s.decide(&e, &d, &Event::user_message("hey"), 0),
+        Decision::Skip(SkipReason::Drowsy)
+    );
     assert_eq!(s.decide(&e, &d, &Event::alert("x"), 0), Decision::Wake);
     e.spend(375 * 15); // 5 units: asleep
-    assert_eq!(s.decide(&e, &d, &Event::alert("x"), 0), Decision::Skip(SkipReason::Asleep));
+    assert_eq!(
+        s.decide(&e, &d, &Event::alert("x"), 0),
+        Decision::Skip(SkipReason::Asleep)
+    );
 }
 
 #[test]
 fn daily_cap_blocks_even_urgent_events() {
-    let cfg = EnergyConfig { daily_token_cap: 3000, ..EnergyConfig::default() };
+    let cfg = EnergyConfig {
+        daily_token_cap: 3000,
+        ..EnergyConfig::default()
+    };
     let e = Energy::new(cfg, 0);
     let (_, d, s) = setup();
-    assert_eq!(s.decide(&e, &d, &Event::alert("x"), 0), Decision::Skip(SkipReason::NoBudget));
+    assert_eq!(
+        s.decide(&e, &d, &Event::alert("x"), 0),
+        Decision::Skip(SkipReason::NoBudget)
+    );
 }
 
 // ---- card ----
@@ -133,8 +158,22 @@ fn daily_cap_blocks_even_urgent_events() {
 fn card_for(event: &Event, self_md: &str) -> String {
     let e = Energy::new(EnergyConfig::default(), 0);
     let d = Drives::new(0);
-    let p = Proprioception { uptime_secs: 125, restarts: 3, memory_bytes: 4096, version: "0.1.0".into() };
-    build_wake_card(self_md, "il aime le cafe", &e, &d, event, &["- 10:00 x".to_string()], &p, "10:05")
+    let p = Proprioception {
+        uptime_secs: 125,
+        restarts: 3,
+        memory_bytes: 4096,
+        version: "0.1.0".into(),
+    };
+    build_wake_card(&WakeInputs {
+        self_md,
+        user_md: "il aime le cafe",
+        energy: &e,
+        drives: &d,
+        event,
+        journal_tail: &["- 10:00 x".to_string()],
+        proprio: &p,
+        time_label: "10:05",
+    })
 }
 
 #[test]

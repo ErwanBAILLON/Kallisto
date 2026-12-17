@@ -13,8 +13,13 @@ pub enum Drive {
 }
 
 impl Drive {
-    pub const ALL: [Drive; 5] =
-        [Drive::Curiosity, Drive::Bond, Drive::Care, Drive::Initiative, Drive::Improvement];
+    pub const ALL: [Drive; 5] = [
+        Drive::Curiosity,
+        Drive::Bond,
+        Drive::Care,
+        Drive::Initiative,
+        Drive::Improvement,
+    ];
 
     fn index(self) -> usize {
         self as usize
@@ -57,7 +62,10 @@ pub struct Drives {
 
 impl Drives {
     pub fn new(now: i64) -> Self {
-        Self { levels: [0.0; 5], last_tick: now }
+        Self {
+            levels: [0.0; 5],
+            last_tick: now,
+        }
     }
 
     pub fn tick(&mut self, now: i64) {
@@ -87,7 +95,13 @@ impl Drives {
         Drive::ALL
             .iter()
             .map(|&d| (d, self.level(d) * d.weight()))
-            .fold((Drive::Curiosity, f64::MIN), |best, cur| if cur.1 > best.1 { cur } else { best })
+            .fold((Drive::Curiosity, f64::MIN), |best, cur| {
+                if cur.1 > best.1 {
+                    cur
+                } else {
+                    best
+                }
+            })
     }
 
     /// Let an event move the drives.

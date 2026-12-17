@@ -16,16 +16,28 @@ pub struct Event {
 
 impl Event {
     pub fn tick() -> Self {
-        Self { kind: EventKind::Tick, salience: 0.0 }
+        Self {
+            kind: EventKind::Tick,
+            salience: 0.0,
+        }
     }
     pub fn user_message(text: impl Into<String>) -> Self {
-        Self { kind: EventKind::UserMessage(text.into()), salience: 1.0 }
+        Self {
+            kind: EventKind::UserMessage(text.into()),
+            salience: 1.0,
+        }
     }
     pub fn alert(text: impl Into<String>) -> Self {
-        Self { kind: EventKind::Alert(text.into()), salience: 1.0 }
+        Self {
+            kind: EventKind::Alert(text.into()),
+            salience: 1.0,
+        }
     }
     pub fn ci_failed(text: impl Into<String>) -> Self {
-        Self { kind: EventKind::CiFailed(text.into()), salience: 0.6 }
+        Self {
+            kind: EventKind::CiFailed(text.into()),
+            salience: 0.6,
+        }
     }
 
     /// Urgent events bypass the refractory delay and the drive threshold.

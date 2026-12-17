@@ -9,11 +9,20 @@ use std::time::{Duration, Instant};
 
 type Slot = Arc<Mutex<Option<Child>>>;
 
-fn supervise(service: &'static str, dir: std::path::PathBuf, token: String, stop: Arc<AtomicBool>, slot: Slot) {
+fn supervise(
+    service: &'static str,
+    dir: std::path::PathBuf,
+    token: String,
+    stop: Arc<AtomicBool>,
+    slot: Slot,
+) {
     let mut backoff = 1;
     while !stop.load(Ordering::SeqCst) {
         let started = Instant::now();
-        match Command::new(dir.join(exe_name(service))).env("KALLISTO_TOKEN", &token).spawn() {
+        match Command::new(dir.join(exe_name(service)))
+            .env("KALLISTO_TOKEN", &token)
+            .spawn()
+        {
             Ok(child) => *slot.lock().unwrap() = Some(child),
             Err(e) => eprintln!("kallisto: cannot start {service}: {e}"),
         }
@@ -46,7 +55,10 @@ fn main() {
     // One secret per run, shared by the six services only (never written to disk).
     let token = new_token();
     let stop = Arc::new(AtomicBool::new(false));
-    let slots: Vec<Slot> = SERVICES.iter().map(|_| Arc::new(Mutex::new(None))).collect();
+    let slots: Vec<Slot> = SERVICES
+        .iter()
+        .map(|_| Arc::new(Mutex::new(None)))
+        .collect();
 
     {
         let (stop, slots) = (stop.clone(), slots.clone());
@@ -71,7 +83,10 @@ fn main() {
             h
         })
         .collect();
-    eprintln!("kallisto: {} services started (Ctrl-C to stop)", SERVICES.len());
+    eprintln!(
+        "kallisto: {} services started (Ctrl-C to stop)",
+        SERVICES.len()
+    );
     for h in handles {
         let _ = h.join();
     }

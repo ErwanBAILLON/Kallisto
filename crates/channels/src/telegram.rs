@@ -17,7 +17,10 @@ pub fn parse_updates(v: &Value) -> (Vec<Incoming>, Option<i64>) {
         }
         let m = &u["message"];
         if let (Some(chat_id), Some(text)) = (m["chat"]["id"].as_i64(), m["text"].as_str()) {
-            out.push(Incoming { chat_id, text: text.to_owned() });
+            out.push(Incoming {
+                chat_id,
+                text: text.to_owned(),
+            });
         }
     }
     (out, next)
@@ -54,7 +57,9 @@ impl Telegram {
     pub fn new(token: impl Into<String>) -> Self {
         Self {
             token: token.into(),
-            agent: ureq::AgentBuilder::new().timeout(Duration::from_secs(45)).build(),
+            agent: ureq::AgentBuilder::new()
+                .timeout(Duration::from_secs(45))
+                .build(),
         }
     }
 
@@ -69,7 +74,10 @@ impl Telegram {
 
     /// Long-poll for updates (`poll_secs` is the server-side wait).
     pub fn get_updates(&self, offset: Option<i64>, poll_secs: u32) -> Result<Value, String> {
-        let mut req = self.agent.get(&self.url("getUpdates")).query("timeout", &poll_secs.to_string());
+        let mut req = self
+            .agent
+            .get(&self.url("getUpdates"))
+            .query("timeout", &poll_secs.to_string());
         if let Some(o) = offset {
             req = req.query("offset", &o.to_string());
         }

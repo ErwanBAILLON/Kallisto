@@ -18,7 +18,11 @@ pub fn parse_latest_run(v: &Value) -> Option<Run> {
     Some(Run {
         id: r["id"].as_u64()?,
         conclusion: r["conclusion"].as_str().unwrap_or("").to_owned(),
-        title: r["display_title"].as_str().or(r["name"].as_str()).unwrap_or("?").to_owned(),
+        title: r["display_title"]
+            .as_str()
+            .or(r["name"].as_str())
+            .unwrap_or("?")
+            .to_owned(),
     })
 }
 
@@ -43,7 +47,12 @@ impl CiWatch {
     }
 }
 
-const BAD_WAITING: [&str; 4] = ["CrashLoopBackOff", "ImagePullBackOff", "ErrImagePull", "CreateContainerConfigError"];
+const BAD_WAITING: [&str; 4] = [
+    "CrashLoopBackOff",
+    "ImagePullBackOff",
+    "ErrImagePull",
+    "CreateContainerConfigError",
+];
 
 /// Unhealthy pods from `kubectl get pods -A -o json`, as "ns/name: reason".
 pub fn parse_unhealthy_pods(v: &Value) -> Vec<String> {
@@ -98,7 +107,10 @@ impl PodWatch {
 pub fn idle_secs() -> Option<u64> {
     use windows_sys::Win32::System::SystemInformation::GetTickCount;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
-    let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    let mut info = LASTINPUTINFO {
+        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
     // SAFETY: `info` is a valid, correctly sized LASTINPUTINFO.
     if unsafe { GetLastInputInfo(&mut info) } == 0 {
         return None;

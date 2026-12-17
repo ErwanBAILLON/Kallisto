@@ -2,7 +2,10 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 pub fn env_or(key: &str, default: &str) -> String {
-    std::env::var(key).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.to_owned())
+    std::env::var(key)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| default.to_owned())
 }
 
 /// Where Kallisto keeps its memory: `KALLISTO_HOME`, else `~/.kallisto`.
@@ -12,7 +15,9 @@ pub fn home_dir() -> PathBuf {
             return PathBuf::from(p);
         }
     }
-    let base = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap_or_else(|_| ".".into());
+    let base = std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .unwrap_or_else(|_| ".".into());
     PathBuf::from(base).join(".kallisto")
 }
 

@@ -31,9 +31,18 @@ fn a_missing_or_wrong_token_is_refused_and_the_right_one_works() {
     let (_d, srv) = server(Some("s3cret"));
     let url = format!("{}/healthz", srv.url());
     assert_eq!(status(ureq::get(&url).call()), 401);
-    assert_eq!(status(ureq::get(&url).set(TOKEN_HEADER, "wrong").call()), 401);
-    assert_eq!(status(ureq::get(&url).set(TOKEN_HEADER, "s3cret!").call()), 401);
-    assert_eq!(status(ureq::get(&url).set(TOKEN_HEADER, "s3cret").call()), 200);
+    assert_eq!(
+        status(ureq::get(&url).set(TOKEN_HEADER, "wrong").call()),
+        401
+    );
+    assert_eq!(
+        status(ureq::get(&url).set(TOKEN_HEADER, "s3cret!").call()),
+        401
+    );
+    assert_eq!(
+        status(ureq::get(&url).set(TOKEN_HEADER, "s3cret").call()),
+        200
+    );
 
     let good = Http::with_token(srv.url(), Duration::from_secs(5), Some("s3cret".into()));
     assert!(good.get("/healthz").is_ok());
@@ -59,7 +68,10 @@ fn a_rebound_host_header_is_refused() {
         .call();
     assert_eq!(status(res), 403);
     // The real host names are fine.
-    assert_eq!(status(ureq::get(&format!("http://localhost:{}/healthz", srv.port())).call()), 200);
+    assert_eq!(
+        status(ureq::get(&format!("http://localhost:{}/healthz", srv.port())).call()),
+        200
+    );
 }
 
 #[test]
@@ -88,10 +100,31 @@ fn path_traversal_through_the_memory_api_is_a_400() {
                 .send_string(body),
         )
     };
-    assert_eq!(post("/v1/summary", r#"{"day":"../../escape","text":"x"}"#), 400);
-    assert_eq!(post("/v1/proposal", r#"{"day":"../escape","diff":"x"}"#), 400);
-    assert_eq!(post("/v1/journal", r#"{"day":"../escape","time":"10:00","line":"x"}"#), 400);
-    assert_eq!(status(ureq::get(&format!("{}/v1/journal/tail?day=..%2F..%2Fetc%2Fpasswd&n=5", srv.url())).call()), 400);
+    assert_eq!(
+        post("/v1/summary", r#"{"day":"../../escape","text":"x"}"#),
+        400
+    );
+    assert_eq!(
+        post("/v1/proposal", r#"{"day":"../escape","diff":"x"}"#),
+        400
+    );
+    assert_eq!(
+        post(
+            "/v1/journal",
+            r#"{"day":"../escape","time":"10:00","line":"x"}"#
+        ),
+        400
+    );
+    assert_eq!(
+        status(
+            ureq::get(&format!(
+                "{}/v1/journal/tail?day=..%2F..%2Fetc%2Fpasswd&n=5",
+                srv.url()
+            ))
+            .call()
+        ),
+        400
+    );
     let parent = dir.path().parent().unwrap();
     assert!(!parent.join("escape.md").exists());
 }

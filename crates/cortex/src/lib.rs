@@ -22,15 +22,29 @@ pub enum CortexError {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Intention {
-    Say { text: String },
-    Note { text: String },
-    SetGoal { text: String },
-    Ask { question: String },
+    Say {
+        text: String,
+    },
+    Note {
+        text: String,
+    },
+    SetGoal {
+        text: String,
+    },
+    Ask {
+        question: String,
+    },
     Sleep,
     /// Only produced while sleeping (nightly consolidation).
-    Summary { text: String },
-    Lesson { text: String },
-    ProposeSelf { diff: String },
+    Summary {
+        text: String,
+    },
+    Lesson {
+        text: String,
+    },
+    ProposeSelf {
+        diff: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -52,8 +66,12 @@ struct Reply {
 /// Extract the intentions from the model's text: the JSON object between the
 /// first `{` and the last `}`, so surrounding prose or code fences are fine.
 pub fn parse_intentions(text: &str) -> Result<Vec<Intention>, CortexError> {
-    let start = text.find('{').ok_or_else(|| CortexError::Parse("no JSON object".into()))?;
-    let end = text.rfind('}').ok_or_else(|| CortexError::Parse("no JSON object".into()))?;
+    let start = text
+        .find('{')
+        .ok_or_else(|| CortexError::Parse("no JSON object".into()))?;
+    let end = text
+        .rfind('}')
+        .ok_or_else(|| CortexError::Parse("no JSON object".into()))?;
     if end < start {
         return Err(CortexError::Parse("no JSON object".into()));
     }
@@ -78,7 +96,10 @@ pub fn parse_cli_output(stdout: &str) -> Result<Thought, CortexError> {
         + n("output_tokens")
         + n("cache_creation_input_tokens")
         + n("cache_read_input_tokens") / 10;
-    Ok(Thought { intentions: parse_intentions(result)?, tokens_used })
+    Ok(Thought {
+        intentions: parse_intentions(result)?,
+        tokens_used,
+    })
 }
 
 /// Runs the `claude` CLI headless: the card goes in on stdin.
@@ -103,7 +124,10 @@ impl ClaudeCli {
         ]
         .map(String::from)
         .to_vec();
-        Self { command: command.into(), args }
+        Self {
+            command: command.into(),
+            args,
+        }
     }
 }
 
@@ -122,10 +146,14 @@ impl Cortex for ClaudeCli {
             .ok_or_else(|| CortexError::Spawn("no stdin".into()))?
             .write_all(card.as_bytes())
             .map_err(|e| CortexError::Spawn(e.to_string()))?;
-        let out = child.wait_with_output().map_err(|e| CortexError::Spawn(e.to_string()))?;
+        let out = child
+            .wait_with_output()
+            .map_err(|e| CortexError::Spawn(e.to_string()))?;
         let stdout = String::from_utf8_lossy(&out.stdout);
         if !out.status.success() && stdout.trim().is_empty() {
-            return Err(CortexError::Exit(String::from_utf8_lossy(&out.stderr).into_owned()));
+            return Err(CortexError::Exit(
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            ));
         }
         parse_cli_output(&stdout)
     }
@@ -141,12 +169,20 @@ pub struct FakeCortex {
 impl FakeCortex {
     /// Replies from the queue in order, then fails with an error.
     pub fn scripted(replies: Vec<Result<Thought, String>>) -> Self {
-        Self { queue: Mutex::new(replies.into()), fallback: None, calls: Mutex::new(0) }
+        Self {
+            queue: Mutex::new(replies.into()),
+            fallback: None,
+            calls: Mutex::new(0),
+        }
     }
 
     /// Always returns the same thought.
     pub fn repeating(thought: Thought) -> Self {
-        Self { queue: Mutex::new(VecDeque::new()), fallback: Some(thought), calls: Mutex::new(0) }
+        Self {
+            queue: Mutex::new(VecDeque::new()),
+            fallback: Some(thought),
+            calls: Mutex::new(0),
+        }
     }
 
     pub fn calls(&self) -> u32 {

@@ -21,7 +21,10 @@ fn check_day(day: &str) -> io::Result<()> {
     if ok {
         Ok(())
     } else {
-        Err(io::Error::new(io::ErrorKind::InvalidInput, format!("invalid day {day:?}, expected YYYY-MM-DD")))
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("invalid day {day:?}, expected YYYY-MM-DD"),
+        ))
     }
 }
 
@@ -48,7 +51,10 @@ impl Memory {
     pub fn append_journal(&self, day: &str, time: &str, line: &str) -> io::Result<()> {
         check_day(day)?;
         let path = self.root.join("journal").join(format!("{day}.md"));
-        let mut f = fs::OpenOptions::new().create(true).append(true).open(path)?;
+        let mut f = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
         writeln!(f, "- {time} {}", line.replace('\n', " "))
     }
 
@@ -93,7 +99,10 @@ impl Memory {
     pub fn write_proposal(&self, day: &str, diff: &str) -> io::Result<PathBuf> {
         check_day(day)?;
         let path = self.root.join("proposals").join(format!("{day}.md"));
-        let mut f = fs::OpenOptions::new().create(true).append(true).open(&path)?;
+        let mut f = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)?;
         writeln!(f, "{diff}\n")?;
         Ok(path)
     }
@@ -118,7 +127,11 @@ impl Memory {
             for entry in fs::read_dir(p)? {
                 let entry = entry?;
                 let meta = entry.metadata()?;
-                total += if meta.is_dir() { walk(&entry.path())? } else { meta.len() };
+                total += if meta.is_dir() {
+                    walk(&entry.path())?
+                } else {
+                    meta.len()
+                };
             }
             Ok(total)
         }
@@ -137,15 +150,24 @@ impl Memory {
             let Some(stem) = path.file_stem().and_then(|s| s.to_str()).map(str::to_owned) else {
                 continue;
             };
-            let Ok(date) = NaiveDate::parse_from_str(&stem, "%Y-%m-%d") else { continue };
+            let Ok(date) = NaiveDate::parse_from_str(&stem, "%Y-%m-%d") else {
+                continue;
+            };
             if (today - date).num_days() <= keep_days {
                 continue;
             }
             let iso = date.iso_week();
-            let weekly = self.root.join("weekly").join(format!("{}-W{:02}.md", iso.year(), iso.week()));
+            let weekly =
+                self.root
+                    .join("weekly")
+                    .join(format!("{}-W{:02}.md", iso.year(), iso.week()));
             let summary_path = self.root.join("summaries").join(format!("{stem}.md"));
-            let summary = fs::read_to_string(&summary_path).unwrap_or_else(|_| "(pas de resume)".into());
-            let mut f = fs::OpenOptions::new().create(true).append(true).open(weekly)?;
+            let summary =
+                fs::read_to_string(&summary_path).unwrap_or_else(|_| "(pas de resume)".into());
+            let mut f = fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(weekly)?;
             writeln!(f, "## {stem}\n{}\n", summary.trim_end())?;
             fs::remove_file(&path)?;
             let _ = fs::remove_file(summary_path);

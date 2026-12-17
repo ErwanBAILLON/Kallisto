@@ -25,13 +25,22 @@ pub struct Reply {
 
 impl Reply {
     pub fn json(v: serde_json::Value) -> Self {
-        Self { status: 200, body: v.to_string() }
+        Self {
+            status: 200,
+            body: v.to_string(),
+        }
     }
     pub fn empty() -> Self {
-        Self { status: 204, body: String::new() }
+        Self {
+            status: 204,
+            body: String::new(),
+        }
     }
     pub fn error(status: u16, msg: impl std::fmt::Display) -> Self {
-        Self { status, body: serde_json::json!({ "error": msg.to_string() }).to_string() }
+        Self {
+            status,
+            body: serde_json::json!({ "error": msg.to_string() }).to_string(),
+        }
     }
     pub fn not_found() -> Self {
         Self::error(404, "not found")
@@ -60,7 +69,9 @@ impl ServerHandle {
 /// environment; with no variable set (unit tests) token checking is off, but
 /// the Origin, Host and Content-Type checks always apply.
 pub fn token_from_env() -> Option<String> {
-    std::env::var("KALLISTO_TOKEN").ok().filter(|t| !t.is_empty())
+    std::env::var("KALLISTO_TOKEN")
+        .ok()
+        .filter(|t| !t.is_empty())
 }
 
 pub const TOKEN_HEADER: &str = "X-Kallisto-Token";
@@ -101,7 +112,9 @@ fn guard(request: &tiny_http::Request, port: u16, token: &Option<String>) -> Opt
     }
     // A simple cross-site form POST cannot be application/json without a CORS preflight.
     if request.method() == &tiny_http::Method::Post
-        && !header("Content-Type").map(|c| c.starts_with("application/json")).unwrap_or(false)
+        && !header("Content-Type")
+            .map(|c| c.starts_with("application/json"))
+            .unwrap_or(false)
     {
         return Some(Reply::error(415, "Content-Type must be application/json"));
     }
@@ -123,11 +136,11 @@ pub fn serve_guarded<F>(bind: &str, handler: F, token: Option<String>) -> io::Re
 where
     F: Fn(Req) -> Reply + Send + Sync + 'static,
 {
-    let server = Server::http(bind).map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
+    let server = Server::http(bind).map_err(|e| io::Error::other(e.to_string()))?;
     let addr = server
         .server_addr()
         .to_ip()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "not an IP socket"))?;
+        .ok_or_else(|| io::Error::other("not an IP socket"))?;
     let server = Arc::new(server);
     let handler = Arc::new(handler);
     let accept = server.clone();
@@ -142,7 +155,12 @@ where
     Ok(ServerHandle { server, addr })
 }
 
-fn respond(mut request: tiny_http::Request, handler: &dyn Fn(Req) -> Reply, port: u16, token: &Option<String>) {
+fn respond(
+    mut request: tiny_http::Request,
+    handler: &dyn Fn(Req) -> Reply,
+    port: u16,
+    token: &Option<String>,
+) {
     if let Some(refusal) = guard(&request, port, token) {
         let mut response = Response::from_string(refusal.body).with_status_code(refusal.status);
         if let Ok(h) = Header::from_bytes("Content-Type", "application/json") {
@@ -158,7 +176,12 @@ fn respond(mut request: tiny_http::Request, handler: &dyn Fn(Req) -> Reply, port
         Some((p, q)) => (p.to_owned(), parse_query(q)),
         None => (url, HashMap::new()),
     };
-    let reply = handler(Req { method: request.method().to_string(), path, query, body });
+    let reply = handler(Req {
+        method: request.method().to_string(),
+        path,
+        query,
+        body,
+    });
     let mut response = Response::from_string(reply.body).with_status_code(reply.status);
     if let Ok(h) = Header::from_bytes("Content-Type", "application/json") {
         response = response.with_header(h);
@@ -181,7 +204,10 @@ fn percent_decode(s: &str) -> String {
         match b[i] {
             b'+' => out.push(b' '),
             b'%' if i + 2 < b.len() => {
-                match std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                match std::str::from_utf8(&b[i + 1..i + 3])
+                    .ok()
+                    .and_then(|h| u8::from_str_radix(h, 16).ok())
+                {
                     Some(v) => {
                         out.push(v);
                         i += 2;

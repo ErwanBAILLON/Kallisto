@@ -17,7 +17,11 @@ fn main() {
     let gateway = env_or("KALLISTO_GATEWAY_URL", "http://127.0.0.1:7105");
 
     // The cortex is only needed at wake time; the others are needed now.
-    for (name, url) in [("memory", &memory), ("policy", &policy), ("gateway", &gateway)] {
+    for (name, url) in [
+        ("memory", &memory),
+        ("policy", &policy),
+        ("gateway", &gateway),
+    ] {
         if !wait_healthy(url, 60) {
             eprintln!("kallisto-brain: {name} not reachable at {url}");
             std::process::exit(1);
@@ -42,7 +46,8 @@ fn main() {
             eprintln!("kallisto-brain: delivery failed: {e}");
         }
     });
-    let h = serve(&bind, brain_handler(engine, deliver, system_clock())).expect("brain: cannot bind");
+    let h =
+        serve(&bind, brain_handler(engine, deliver, system_clock())).expect("brain: cannot bind");
     eprintln!("kallisto-brain listening on {}", h.url());
     loop {
         std::thread::park();

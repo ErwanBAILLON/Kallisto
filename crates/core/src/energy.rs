@@ -12,7 +12,12 @@ pub struct EnergyConfig {
 
 impl Default for EnergyConfig {
     fn default() -> Self {
-        Self { max: 100.0, regen_per_hour: 6.0, daily_token_cap: 150_000, tokens_per_unit: 375.0 }
+        Self {
+            max: 100.0,
+            regen_per_hour: 6.0,
+            daily_token_cap: 150_000,
+            tokens_per_unit: 375.0,
+        }
     }
 }
 
@@ -47,7 +52,13 @@ pub struct Energy {
 impl Energy {
     pub fn new(cfg: EnergyConfig, now: i64) -> Self {
         let value = cfg.max;
-        Self { cfg, value, last_tick: now, day: now.div_euclid(86_400), tokens_today: 0 }
+        Self {
+            cfg,
+            value,
+            last_tick: now,
+            day: now.div_euclid(86_400),
+            tokens_today: 0,
+        }
     }
 
     /// Advance to `now`: regenerate, and reset the token counter on a new day.

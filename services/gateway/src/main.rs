@@ -39,7 +39,11 @@ fn main() {
         })
     };
     let h = serve(&bind, gateway_handler(send)).expect("gateway: cannot bind");
-    eprintln!("kallisto-gateway listening on {} (ws on port {})", h.url(), hub.port());
+    eprintln!(
+        "kallisto-gateway listening on {} (ws on port {})",
+        h.url(),
+        hub.port()
+    );
 
     // State pump: the body shows energy and sleepiness.
     {
@@ -64,14 +68,28 @@ fn main() {
                 Ok(v) => {
                     let (msgs, next) = parse_updates(&v);
                     offset = next.or(offset);
-                    for m in msgs.into_iter().filter(|m| is_authorized(m.chat_id, allowed)) {
+                    for m in msgs
+                        .into_iter()
+                        .filter(|m| is_authorized(m.chat_id, allowed))
+                    {
                         let reply = match classify(&m.text) {
-                            Command::Stop => brain.set_paused(true).map(|_| "Je me mets en pause.".to_string()),
-                            Command::Resume => brain.set_paused(false).map(|_| "Je reprends.".to_string()),
+                            Command::Stop => brain
+                                .set_paused(true)
+                                .map(|_| "Je me mets en pause.".to_string()),
+                            Command::Resume => {
+                                brain.set_paused(false).map(|_| "Je reprends.".to_string())
+                            }
                             Command::Status => brain.status().map(|s| {
-                                format!("energie {:.0}, {}, pause: {}", s["energy"].as_f64().unwrap_or(0.0), s["vitality"], s["paused"])
+                                format!(
+                                    "energie {:.0}, {}, pause: {}",
+                                    s["energy"].as_f64().unwrap_or(0.0),
+                                    s["vitality"],
+                                    s["paused"]
+                                )
                             }),
-                            Command::Say(text) => brain.event("user_message", &text).map(|_| String::new()),
+                            Command::Say(text) => {
+                                brain.event("user_message", &text).map(|_| String::new())
+                            }
                         };
                         match reply {
                             Ok(t) if !t.is_empty() => {
