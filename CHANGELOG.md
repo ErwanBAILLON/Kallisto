@@ -18,7 +18,7 @@ She knows where she is, and she can act (off by default).
   focus re-read after taking the turn and watched during the action, clicks bound to the checked program.
 - Windows CI smoke test now uses a native fake model (`tools/fake-claude`) instead of a shell script, so it
   really exercises the stack on Windows.
-- Tests: 123 Rust; ten-day random acting run checked by an independent oracle; mutation checks (20 deliberate
+- Tests: 125 Rust; ten-day random acting run checked by an independent oracle; mutation checks (20 deliberate
   regressions, all caught); smoke test covers allowed, refused and killed actions.
 - Not done: seeing pixels (needs a vision-capable model), the local GPU model.
 

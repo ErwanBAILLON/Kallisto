@@ -97,17 +97,27 @@ fn process_name(hwnd: HWND) -> String {
 }
 
 impl Desktop for WindowsDesktop {
-    fn point_in_focused_window(&self, x: i32, y: i32) -> bool {
+    fn focus_token(&self) -> u64 {
         // SAFETY: plain Win32 calls; null handles are handled.
         unsafe {
             let fg = GetForegroundWindow();
+            if fg.is_null() {
+                return 0;
+            }
+            let root = GetAncestor(fg, GA_ROOT);
+            (if root.is_null() { fg } else { root }) as usize as u64
+        }
+    }
+
+    fn point_in_window(&self, token: u64, x: i32, y: i32) -> bool {
+        // SAFETY: plain Win32 calls; null handles are handled.
+        unsafe {
             let under = WindowFromPoint(POINT { x, y });
-            if fg.is_null() || under.is_null() {
+            if under.is_null() || token == 0 {
                 return false;
             }
             let root = GetAncestor(under, GA_ROOT);
-            let root = if root.is_null() { under } else { root };
-            root == GetAncestor(fg, GA_ROOT) || root == fg
+            (if root.is_null() { under } else { root }) as usize as u64 == token
         }
     }
 
@@ -140,13 +150,25 @@ impl Desktop for WindowsDesktop {
     fn perform(&self, action: &Action, cancelled: &dyn Fn() -> bool) -> Result<(), String> {
         match action {
             Action::Click { x, y } => {
+                if cancelled() {
+                    return Err("cancelled: the window changed or the switch was thrown".into());
+                }
                 // SAFETY: plain Win32 call.
                 if unsafe { SetCursorPos(*x, *y) } == 0 {
                     return Err("SetCursorPos failed".into());
                 }
+                // Last look before the button goes down.
+                if cancelled() {
+                    return Err("cancelled: the window changed or the switch was thrown".into());
+                }
                 send(&[mouse(MOUSEEVENTF_LEFTDOWN, 0), mouse(MOUSEEVENTF_LEFTUP, 0)])
             }
-            Action::Scroll { dy } => send(&[mouse(MOUSEEVENTF_WHEEL, dy * 120)]),
+            Action::Scroll { dy } => {
+                if cancelled() {
+                    return Err("cancelled: the window changed or the switch was thrown".into());
+                }
+                send(&[mouse(MOUSEEVENTF_WHEEL, dy * 120)])
+            }
             Action::Type { text } => {
                 for ch in text.chars() {
                     if cancelled() {

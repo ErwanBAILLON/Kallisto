@@ -147,7 +147,10 @@ impl Desktop for Shifty {
             focus(self.to.0, self.to.1)
         }
     }
-    fn point_in_focused_window(&self, _x: i32, _y: i32) -> bool {
+    fn focus_token(&self) -> u64 {
+        1
+    }
+    fn point_in_window(&self, _token: u64, _x: i32, _y: i32) -> bool {
         true
     }
     fn perform(&self, _a: &Action, cancelled: &dyn Fn() -> bool) -> Result<(), String> {
@@ -239,4 +242,92 @@ fn only_one_physical_action_runs_at_a_time_and_each_is_checked_on_its_own_turn()
     a.join().unwrap().unwrap();
     b.join().unwrap().unwrap();
     assert_eq!(desk.done.lock().unwrap().len(), 2);
+}
+
+/// The foreground flips between two reads: the hands must refuse rather than
+/// act on a window they did not consistently see.
+struct Flicker {
+    n: AtomicU32,
+}
+impl Desktop for Flicker {
+    fn focus_token(&self) -> u64 {
+        1 + u64::from(self.n.fetch_add(1, Ordering::SeqCst)) // a new window each time
+    }
+    fn focus(&self) -> Option<Focus> {
+        focus("notepad.exe", "n")
+    }
+    fn point_in_window(&self, _t: u64, _x: i32, _y: i32) -> bool {
+        true
+    }
+    fn perform(&self, _a: &Action, _c: &dyn Fn() -> bool) -> Result<(), String> {
+        panic!("must never be reached");
+    }
+}
+
+#[test]
+fn a_foreground_that_moves_while_being_read_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Hands::new(
+        Flicker {
+            n: AtomicU32::new(0),
+        },
+        ActPolicy {
+            enabled: true,
+            ..ActPolicy::default()
+        },
+        dir.path().join("KILL"),
+    );
+    assert_eq!(
+        h.act(&typ("x"), NOON),
+        Err(HandsError::Refused(ActDeny::NoFocus))
+    );
+}
+
+/// The foreground becomes another window of the *same* program during the action.
+struct SwapWindow {
+    polls: AtomicU32,
+    steps: AtomicU32,
+}
+impl Desktop for SwapWindow {
+    fn focus_token(&self) -> u64 {
+        if self.polls.fetch_add(1, Ordering::SeqCst) < 6 {
+            7
+        } else {
+            8
+        }
+    }
+    fn focus(&self) -> Option<Focus> {
+        focus("notepad.exe", "n")
+    }
+    fn point_in_window(&self, _t: u64, _x: i32, _y: i32) -> bool {
+        true
+    }
+    fn perform(&self, _a: &Action, cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+        for _ in 0..40 {
+            if cancelled() {
+                return Err("cancelled".into());
+            }
+            self.steps.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn another_window_of_the_same_program_also_interrupts_an_action() {
+    let dir = tempfile::tempdir().unwrap();
+    let desk = Arc::new(SwapWindow {
+        polls: AtomicU32::new(0),
+        steps: AtomicU32::new(0),
+    });
+    let h = Hands::new(
+        desk.clone(),
+        ActPolicy {
+            enabled: true,
+            ..ActPolicy::default()
+        },
+        dir.path().join("KILL"),
+    );
+    assert!(matches!(h.act(&typ("x"), NOON), Err(HandsError::Failed(_))));
+    assert!(desk.steps.load(Ordering::SeqCst) < 10);
 }

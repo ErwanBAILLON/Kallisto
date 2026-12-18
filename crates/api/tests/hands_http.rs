@@ -69,7 +69,10 @@ struct Slow {
     steps: AtomicU32,
 }
 impl Desktop for Slow {
-    fn point_in_focused_window(&self, _x: i32, _y: i32) -> bool {
+    fn focus_token(&self) -> u64 {
+        1
+    }
+    fn point_in_window(&self, _token: u64, _x: i32, _y: i32) -> bool {
         true
     }
     fn focus(&self) -> Option<Focus> {

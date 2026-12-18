@@ -17,9 +17,12 @@ pub trait Desktop: Send + Sync {
     /// `cancelled` turns true when the kill switch is thrown: long actions
     /// (typing) must poll it between steps and stop.
     fn perform(&self, action: &Action, cancelled: &dyn Fn() -> bool) -> Result<(), String>;
-    /// True when the point (x, y) is inside the very window that has the
-    /// focus (same top-level window, not merely the same program).
-    fn point_in_focused_window(&self, x: i32, y: i32) -> bool;
+    /// An opaque id of the top-level window that has the focus (0 = none).
+    /// Everything that follows is bound to *this* window, not to "whatever
+    /// has the focus at that later instant".
+    fn focus_token(&self) -> u64;
+    /// True when the point (x, y) is inside the top-level window `token`.
+    fn point_in_window(&self, token: u64, x: i32, y: i32) -> bool;
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -85,7 +88,15 @@ impl<D: Desktop> Hands<D> {
         if self.is_killed() {
             return Err(HandsError::Killed);
         }
+        // Name the window first and read it again after: if the foreground moved
+        // while we were looking, we looked at nothing consistent.
+        let token = self.desktop.focus_token();
         let focus = self.desktop.focus();
+        let focus = if token != 0 && self.desktop.focus_token() == token {
+            focus
+        } else {
+            None
+        };
         self.state
             .lock()
             .unwrap()
@@ -95,7 +106,7 @@ impl<D: Desktop> Hands<D> {
         if let Action::Click { x, y } = action {
             // The click must land in the window that was checked, not in some
             // other window (of the same or another program) lying under the point.
-            if !self.desktop.point_in_focused_window(*x, *y) {
+            if !self.desktop.point_in_window(token, *x, *y) {
                 return Err(HandsError::Refused(ActDeny::ClickOutside));
             }
         }
@@ -103,6 +114,9 @@ impl<D: Desktop> Hands<D> {
         // user moves to another program (or the same one turns private).
         let still_ok = || {
             if self.is_killed() {
+                return false;
+            }
+            if self.desktop.focus_token() != token {
                 return false;
             }
             match self.desktop.focus() {
@@ -143,7 +157,11 @@ impl DryRun {
 }
 
 impl Desktop for DryRun {
-    fn point_in_focused_window(&self, _x: i32, _y: i32) -> bool {
+    fn focus_token(&self) -> u64 {
+        // The dry-run desktop has one window; "none" when no focus is set.
+        u64::from(self.focus.lock().unwrap().is_some())
+    }
+    fn point_in_window(&self, _token: u64, _x: i32, _y: i32) -> bool {
         !*self.click_outside.lock().unwrap()
     }
     fn focus(&self) -> Option<Focus> {
@@ -157,8 +175,11 @@ impl Desktop for DryRun {
 }
 
 impl<T: Desktop + Sync> Desktop for std::sync::Arc<T> {
-    fn point_in_focused_window(&self, x: i32, y: i32) -> bool {
-        (**self).point_in_focused_window(x, y)
+    fn focus_token(&self) -> u64 {
+        (**self).focus_token()
+    }
+    fn point_in_window(&self, token: u64, x: i32, y: i32) -> bool {
+        (**self).point_in_window(token, x, y)
     }
     fn focus(&self) -> Option<Focus> {
         (**self).focus()
