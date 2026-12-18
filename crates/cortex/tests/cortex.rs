@@ -70,3 +70,30 @@ fn fake_cortex_counts_calls_and_follows_its_script() {
     assert!(f.think("c").is_err());
     assert_eq!(f.calls(), 3);
 }
+
+#[test]
+fn the_model_can_ask_to_act_and_unknown_actions_are_refused() {
+    use kallisto_cortex::{parse_intentions, ActSpec, Intention};
+    let ok = parse_intentions(r#"{"intentions":[{"type":"act","action":{"kind":"key","combo":"ctrl+s"}},{"type":"act","action":{"kind":"click","x":4,"y":9}}]}"#).unwrap();
+    assert_eq!(
+        ok[0],
+        Intention::Act {
+            action: ActSpec::Key {
+                combo: "ctrl+s".into()
+            }
+        }
+    );
+    assert_eq!(
+        ok[1],
+        Intention::Act {
+            action: ActSpec::Click { x: 4, y: 9 }
+        }
+    );
+    for bad in [
+        r#"{"intentions":[{"type":"act","action":{"kind":"format_disk"}}]}"#,
+        r#"{"intentions":[{"type":"act"}]}"#,
+        r#"{"intentions":[{"type":"act","action":{"kind":"click","x":"a","y":1}}]}"#,
+    ] {
+        assert!(parse_intentions(bad).is_err(), "{bad}");
+    }
+}

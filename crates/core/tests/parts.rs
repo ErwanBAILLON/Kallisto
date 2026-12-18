@@ -173,6 +173,7 @@ fn card_for(event: &Event, self_md: &str) -> String {
         journal_tail: &["- 10:00 x".to_string()],
         proprio: &p,
         time_label: "10:05",
+        screen: "notepad.exe - notes",
     })
 }
 

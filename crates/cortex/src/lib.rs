@@ -19,9 +19,24 @@ pub enum CortexError {
     Parse(String),
 }
 
+/// A desktop action as the model writes it. The policy and the executor
+/// decide whether it is ever carried out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ActSpec {
+    Click { x: i32, y: i32 },
+    Type { text: String },
+    Key { combo: String },
+    Scroll { dy: i32 },
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Intention {
+    /// Use the keyboard or the mouse. Always checked by the policy first.
+    Act {
+        action: ActSpec,
+    },
     Say {
         text: String,
     },
@@ -164,6 +179,7 @@ pub struct FakeCortex {
     queue: Mutex<VecDeque<Result<Thought, String>>>,
     fallback: Option<Thought>,
     calls: Mutex<u32>,
+    last_card: Mutex<Option<String>>,
 }
 
 impl FakeCortex {
@@ -173,6 +189,7 @@ impl FakeCortex {
             queue: Mutex::new(replies.into()),
             fallback: None,
             calls: Mutex::new(0),
+            last_card: Mutex::new(None),
         }
     }
 
@@ -182,17 +199,24 @@ impl FakeCortex {
             queue: Mutex::new(VecDeque::new()),
             fallback: Some(thought),
             calls: Mutex::new(0),
+            last_card: Mutex::new(None),
         }
     }
 
     pub fn calls(&self) -> u32 {
         *self.calls.lock().unwrap()
     }
+
+    /// The last card the cortex was given (what the model would have seen).
+    pub fn last_card(&self) -> Option<String> {
+        self.last_card.lock().unwrap().clone()
+    }
 }
 
 impl Cortex for FakeCortex {
-    fn think(&self, _card: &str) -> Result<Thought, CortexError> {
+    fn think(&self, card: &str) -> Result<Thought, CortexError> {
         *self.calls.lock().unwrap() += 1;
+        *self.last_card.lock().unwrap() = Some(card.to_owned());
         match self.queue.lock().unwrap().pop_front() {
             Some(Ok(t)) => Ok(t),
             Some(Err(e)) => Err(CortexError::Api(e)),

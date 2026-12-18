@@ -2,7 +2,7 @@
 //! implementation (tests, simulations) and an HTTP client (the services).
 
 use kallisto_memory::Memory;
-use kallisto_policy::{Context, Policy, Request, SpeechPolicy, Verdict};
+use kallisto_policy::{Action, Context, Policy, Request, SpeechPolicy, Verdict};
 use std::io;
 use std::sync::Mutex;
 
@@ -66,8 +66,44 @@ impl LocalPolicy {
     }
 }
 
+impl LocalPolicy {
+    pub fn from_policy(policy: Policy) -> Self {
+        Self(Mutex::new(policy))
+    }
+}
+
 impl PolicyPort for LocalPolicy {
     fn check(&self, req: &Request, ctx: &Context) -> Verdict {
         self.0.lock().unwrap().check(req, ctx)
+    }
+}
+
+/// The hands: whatever really presses keys. Its own process re-checks the
+/// red zones against the *real* focused window, so a refusal can come from
+/// either side.
+pub trait HandsPort {
+    fn perform(&self, action: &Action) -> Result<(), String>;
+    /// Cut (or restore) the hands. Called whenever she is paused or resumed.
+    fn kill(&self, killed: bool);
+}
+
+/// In-process hands for tests: records what it was asked to do.
+#[derive(Default)]
+pub struct RecordingHands {
+    pub done: std::sync::Arc<Mutex<Vec<Action>>>,
+    pub killed: std::sync::Arc<Mutex<Vec<bool>>>,
+    pub fail: bool,
+}
+
+impl HandsPort for RecordingHands {
+    fn perform(&self, action: &Action) -> Result<(), String> {
+        if self.fail {
+            return Err("hands unavailable".into());
+        }
+        self.done.lock().unwrap().push(action.clone());
+        Ok(())
+    }
+    fn kill(&self, killed: bool) {
+        self.killed.lock().unwrap().push(killed);
     }
 }

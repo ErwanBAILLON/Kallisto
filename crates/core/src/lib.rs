@@ -16,5 +16,5 @@ pub use drives::{Drive, Drives};
 pub use energy::{Energy, EnergyConfig, Vitality};
 pub use engine::{Config, Engine, Outgoing};
 pub use event::{Event, EventKind};
-pub use ports::{LocalPolicy, MemoryPort, PolicyPort};
+pub use ports::{HandsPort, LocalPolicy, MemoryPort, PolicyPort, RecordingHands};
 pub use scheduler::{Decision, Scheduler, SchedulerConfig, SkipReason};

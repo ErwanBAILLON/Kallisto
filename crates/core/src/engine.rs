@@ -2,10 +2,10 @@ use crate::card::{build_sleep_card, build_wake_card, Proprioception, WakeInputs}
 use crate::drives::Drives;
 use crate::energy::{Energy, EnergyConfig, Vitality};
 use crate::event::Event;
-use crate::ports::{MemoryPort, PolicyPort};
+use crate::ports::{HandsPort, MemoryPort, PolicyPort};
 use crate::scheduler::{Decision, Scheduler, SchedulerConfig};
-use kallisto_cortex::{Cortex, Intention};
-use kallisto_policy::{Context, Request, Verdict};
+use kallisto_cortex::{ActSpec, Cortex, Intention};
+use kallisto_policy::{Action, Blacklist, Context, Focus, Request, Verdict};
 use std::io;
 
 #[derive(Debug, Clone)]
@@ -58,6 +58,19 @@ fn hour_of(now: i64) -> u32 {
     (now.rem_euclid(86_400) / 3600) as u32
 }
 
+/// A focus report older than this is treated as unknown: she does not act
+/// on a window she last saw a while ago.
+pub const FOCUS_MAX_AGE_SECS: i64 = 30;
+
+fn to_action(spec: ActSpec) -> Action {
+    match spec {
+        ActSpec::Click { x, y } => Action::Click { x, y },
+        ActSpec::Type { text } => Action::Type { text },
+        ActSpec::Key { combo } => Action::Key { combo },
+        ActSpec::Scroll { dy } => Action::Scroll { dy },
+    }
+}
+
 pub struct Engine<C: Cortex, M: MemoryPort, P: PolicyPort> {
     cortex: C,
     memory: M,
@@ -72,6 +85,9 @@ pub struct Engine<C: Cortex, M: MemoryPort, P: PolicyPort> {
     started_at: i64,
     restarts: u64,
     last_sleep_day: Option<i64>,
+    hands: Option<Box<dyn HandsPort + Send>>,
+    focus: Option<(Focus, i64)>,
+    blacklist: Blacklist,
 }
 
 impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
@@ -91,6 +107,9 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             started_at: now,
             restarts,
             last_sleep_day: None,
+            hands: None,
+            focus: None,
+            blacklist: Blacklist::default(),
         })
     }
 
@@ -99,6 +118,35 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
     }
     pub fn set_paused(&mut self, paused: bool) {
         self.paused = paused;
+        // The hands follow the pause: stopping her stops them immediately.
+        if let Some(h) = &self.hands {
+            h.kill(paused);
+        }
+    }
+    pub fn set_hands(&mut self, hands: Box<dyn HandsPort + Send>) {
+        self.hands = Some(hands);
+    }
+    /// The window that has the focus, as the sensor last saw it.
+    pub fn set_focus(&mut self, focus: Option<Focus>, now: i64) {
+        self.focus = focus.map(|f| (f, now));
+    }
+    pub fn set_blacklist(&mut self, blacklist: Blacklist) {
+        self.blacklist = blacklist;
+    }
+
+    fn fresh_focus(&self, now: i64) -> Option<&Focus> {
+        self.focus
+            .as_ref()
+            .filter(|(_, at)| now - at <= FOCUS_MAX_AGE_SECS)
+            .map(|(f, _)| f)
+    }
+
+    /// What the model is allowed to know about the screen.
+    fn screen_line(&self, now: i64) -> String {
+        match self.fresh_focus(now) {
+            Some(f) => self.blacklist.redact(f),
+            None => "inconnue".to_owned(),
+        }
     }
     pub fn set_user_present(&mut self, present: bool) {
         self.user_present = present;
@@ -169,6 +217,7 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             .unwrap_or_default();
         let proprio = self.proprio(now);
         let time_label = time_string(now);
+        let screen = self.screen_line(now);
         let card = build_wake_card(&WakeInputs {
             self_md: &self_md,
             user_md: &user_md,
@@ -178,6 +227,7 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             journal_tail: &journal_tail,
             proprio: &proprio,
             time_label: &time_label,
+            screen: &screen,
         });
         self.scheduler.record_wake(now);
         let thought = match self.cortex.think(&card) {
@@ -228,12 +278,33 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
                     self.log(now, &format!("note: {text}"));
                 }
             }
+            Intention::Act { action } => self.act(to_action(action), &ctx, now),
             Intention::SetGoal { text } => self.log(now, &format!("but: {text}")),
             Intention::Sleep => self.log(now, "dort un peu"),
             // Consolidation intentions only make sense while sleeping.
             Intention::Summary { .. }
             | Intention::Lesson { .. }
             | Intention::ProposeSelf { .. } => {}
+        }
+    }
+
+    fn act(&mut self, action: Action, ctx: &Context, now: i64) {
+        let what = action.describe();
+        let req = Request::Act {
+            action: action.clone(),
+            focus: self.fresh_focus(now).cloned(),
+            at: now,
+        };
+        match self.policy.check(&req, ctx) {
+            Verdict::Allow => match &self.hands {
+                None => self.log(now, &format!("pas de mains: {what}")),
+                Some(h) => match h.perform(&action) {
+                    Ok(()) => self.log(now, &format!("agit: {what}")),
+                    Err(e) => self.log(now, &format!("action ratee ({what}): {e}")),
+                },
+            },
+            // The journal never records the text she tried to type.
+            Verdict::Deny(reason) => self.log(now, &format!("refus d'agir ({reason:?}): {what}")),
         }
     }
 

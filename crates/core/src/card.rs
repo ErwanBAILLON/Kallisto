@@ -13,7 +13,12 @@ culpabilisation, jamais de manoeuvre pour qu'il t'utilise plus. Tu es breve: une
 Tu ne parles que si tu as quelque chose d'utile ou de sincere a dire. Ne rien faire est un choix valide. \
 Reponds UNIQUEMENT par un objet JSON {\"intentions\":[...]} dont chaque element a un champ \"type\": \
 say{text}, note{text}, set_goal{text}, ask{question}, sleep. \
-Pendant le sommeil seulement: summary{text}, lesson{text}, propose_self{diff}.";
+Pendant le sommeil seulement: summary{text}, lesson{text}, propose_self{diff}. \
+Tu peux aussi agir sur l'ordinateur avec act{action}, ou action vaut {\"kind\":\"click\",\"x\":0,\"y\":0}, \
+{\"kind\":\"type\",\"text\":\"...\"}, {\"kind\":\"key\",\"combo\":\"ctrl+s\"} ou {\"kind\":\"scroll\",\"dy\":-3}. \
+Tu ne vois pas les pixels: tu connais seulement la fenetre active (ligne Ecran). N'agis que si c'est utile et \
+previsible, une action a la fois. Le garde-fou peut refuser (fenetre privee, utilisateur occupe, nuit, limite); \
+un refus n'est pas une erreur: n'insiste jamais et n'essaie pas de le contourner.";
 
 pub const VARIABLE_MARKER: &str = "\n---\n## État maintenant\n";
 
@@ -55,14 +60,17 @@ pub struct WakeInputs<'a> {
     pub journal_tail: &'a [String],
     pub proprio: &'a Proprioception,
     pub time_label: &'a str,
+    /// What she may know about the active window (already redacted).
+    pub screen: &'a str,
 }
 
 pub fn build_wake_card(i: &WakeInputs) -> String {
     format!(
-        "{}{}Heure: {}\nEnergie: {:.0}/100 ({})\nPulsions: {}\nCorps: {}\nEvenement: {}\nJournal recent:\n{}\n",
+        "{}{}Heure: {}\nEcran: {}\nEnergie: {:.0}/100 ({})\nPulsions: {}\nCorps: {}\nEvenement: {}\nJournal recent:\n{}\n",
         stable_part(i.self_md, i.user_md),
         VARIABLE_MARKER,
         i.time_label,
+        i.screen,
         i.energy.value(),
         i.energy.vitality().name(),
         i.drives.summary(),
