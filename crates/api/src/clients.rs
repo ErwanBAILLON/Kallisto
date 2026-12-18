@@ -1,7 +1,7 @@
 use crate::http::{ApiError, Http};
 use kallisto_core::{MemoryPort, PolicyPort};
 use kallisto_cortex::{Cortex, CortexError, Intention, Thought};
-use kallisto_policy::{Context, DenyReason, Request, Verdict};
+use kallisto_policy::{ActDeny, Action, Context, DenyReason, Focus, Request, Verdict};
 use serde_json::{json, Value};
 use std::io;
 use std::time::Duration;
@@ -129,7 +129,52 @@ pub fn request_to_json(req: &Request) -> Value {
     match req {
         Request::Say { spontaneous } => json!({ "kind": "say", "spontaneous": spontaneous }),
         Request::Note => json!({ "kind": "note" }),
+        Request::Act { action, focus, at } => json!({
+            "kind": "act",
+            "action": action_to_json(action),
+            "focus": focus.as_ref().map(focus_to_json),
+            "at": at,
+        }),
     }
+}
+
+pub fn action_to_json(a: &Action) -> Value {
+    match a {
+        Action::Click { x, y } => json!({ "kind": "click", "x": x, "y": y }),
+        Action::Type { text } => json!({ "kind": "type", "text": text }),
+        Action::Key { combo } => json!({ "kind": "key", "combo": combo }),
+        Action::Scroll { dy } => json!({ "kind": "scroll", "dy": dy }),
+    }
+}
+
+/// Strict: anything unreadable is an error, never a default action.
+pub fn action_from_json(v: &Value) -> Option<Action> {
+    let int = |k: &str| v[k].as_i64().and_then(|n| i32::try_from(n).ok());
+    match v["kind"].as_str()? {
+        "click" => Some(Action::Click {
+            x: int("x")?,
+            y: int("y")?,
+        }),
+        "type" => Some(Action::Type {
+            text: v["text"].as_str()?.to_owned(),
+        }),
+        "key" => Some(Action::Key {
+            combo: v["combo"].as_str()?.to_owned(),
+        }),
+        "scroll" => Some(Action::Scroll { dy: int("dy")? }),
+        _ => None,
+    }
+}
+
+pub fn focus_to_json(f: &Focus) -> Value {
+    json!({ "app": f.app, "title": f.title })
+}
+
+pub fn focus_from_json(v: &Value) -> Option<Focus> {
+    Some(Focus {
+        app: v["app"].as_str()?.to_owned(),
+        title: v["title"].as_str()?.to_owned(),
+    })
 }
 
 pub fn context_to_json(ctx: &Context) -> Value {
@@ -143,8 +188,36 @@ pub fn verdict_to_json(v: &Verdict) -> Value {
     }
 }
 
+fn act_reason_name(d: ActDeny) -> &'static str {
+    match d {
+        ActDeny::Disabled => "act_disabled",
+        ActDeny::QuietHours => "act_quiet_hours",
+        ActDeny::UserBusy => "act_user_busy",
+        ActDeny::NoFocus => "act_no_focus",
+        ActDeny::Blacklisted => "act_blacklisted",
+        ActDeny::RateLimit => "act_rate_limit",
+        ActDeny::DailyLimit => "act_daily_limit",
+        ActDeny::UnsafeAction => "act_unsafe_action",
+    }
+}
+
+fn act_reason_from(name: &str) -> Option<ActDeny> {
+    Some(match name {
+        "act_disabled" => ActDeny::Disabled,
+        "act_quiet_hours" => ActDeny::QuietHours,
+        "act_user_busy" => ActDeny::UserBusy,
+        "act_no_focus" => ActDeny::NoFocus,
+        "act_blacklisted" => ActDeny::Blacklisted,
+        "act_rate_limit" => ActDeny::RateLimit,
+        "act_daily_limit" => ActDeny::DailyLimit,
+        "act_unsafe_action" => ActDeny::UnsafeAction,
+        _ => return None,
+    })
+}
+
 fn reason_name(r: DenyReason) -> &'static str {
     match r {
+        DenyReason::Act(d) => act_reason_name(d),
         DenyReason::QuietHours => "quiet_hours",
         DenyReason::UserBusy => "user_busy",
         DenyReason::DailyLimit => "daily_limit",
@@ -159,7 +232,8 @@ pub fn verdict_from_json(v: &Value) -> Verdict {
             Some("quiet_hours") => DenyReason::QuietHours,
             Some("user_busy") => DenyReason::UserBusy,
             Some("daily_limit") => DenyReason::DailyLimit,
-            _ => DenyReason::Unavailable,
+            Some(other) => act_reason_from(other).map_or(DenyReason::Unavailable, DenyReason::Act),
+            None => DenyReason::Unavailable,
         }),
         // An answer we cannot read is a denial.
         _ => Verdict::Deny(DenyReason::Unavailable),

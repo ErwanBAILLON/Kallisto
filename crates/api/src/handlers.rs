@@ -1,7 +1,7 @@
 //! HTTP handlers: each service's logic behind its JSON contract. The service
 //! binaries only bind a port and call these, so they are tested in-process.
 
-use crate::clients::verdict_to_json;
+use crate::clients::{action_from_json, focus_from_json, verdict_to_json};
 use crate::server::{Reply, Req};
 use kallisto_core::engine::local_now;
 use kallisto_core::{Engine, Event, MemoryPort, Outgoing, PolicyPort};
@@ -38,6 +38,21 @@ pub fn policy_handler(policy: Policy) -> impl Fn(Req) -> Reply + Send + Sync + '
                         spontaneous: r["spontaneous"].as_bool().unwrap_or(true),
                     },
                     "note" => Request::Note,
+                    "act" => Request::Act {
+                        action: action_from_json(&r["action"])
+                            .ok_or_else(|| Reply::error(400, "unreadable act.action"))?,
+                        focus: if r["focus"].is_null() {
+                            None
+                        } else {
+                            Some(
+                                focus_from_json(&r["focus"])
+                                    .ok_or_else(|| Reply::error(400, "unreadable act.focus"))?,
+                            )
+                        },
+                        at: r["at"]
+                            .as_i64()
+                            .ok_or_else(|| Reply::error(400, "missing act.at"))?,
+                    },
                     other => {
                         return Err(Reply::error(400, format!("unknown request kind '{other}'")))
                     }
