@@ -249,3 +249,91 @@ fn a_hostile_window_title_cannot_add_lines_to_the_card() {
         "{card}"
     );
 }
+
+fn bubbles(out: &[kallisto_core::Outgoing]) -> Vec<String> {
+    out.iter()
+        .map(|o| match o {
+            kallisto_core::Outgoing::Bubble(t) | kallisto_core::Outgoing::Telegram(t) => t.clone(),
+        })
+        .collect()
+}
+
+#[test]
+fn she_is_never_shown_claiming_an_action_that_did_not_happen() {
+    // Her words were written before the outcome was known: "c'est tape".
+    let mut r = rig(
+        vec![
+            Intention::Say {
+                text: "C'est tape, bonjour est ecrit.".into(),
+            },
+            act(ActSpec::Type {
+                text: "bonjour".into(),
+            }),
+        ],
+        true,
+    );
+    // The focused program is not allowed: the act is refused.
+    r.e.set_focus(focus("chrome.exe", "YouTube"), NOON);
+    let said = bubbles(&r.e.handle(Event::user_message("ecris"), NOON));
+    assert!(r.done.lock().unwrap().is_empty());
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("Je n'ai pas pu le faire"), "{said:?}");
+    assert!(!said[0].contains("C'est tape"), "{said:?}");
+    let j = journal(&r, NOON);
+    assert!(
+        !j.contains("C'est tape"),
+        "her false claim must not be journaled as said: {j}"
+    );
+}
+
+#[test]
+fn what_she_says_is_kept_when_the_action_really_went_through() {
+    let mut r = rig(
+        vec![
+            Intention::Say {
+                text: "C'est tape.".into(),
+            },
+            act(ActSpec::Type {
+                text: "bonjour".into(),
+            }),
+        ],
+        true,
+    );
+    r.e.set_focus(focus("notepad.exe", "n"), NOON);
+    let said = bubbles(&r.e.handle(Event::user_message("ecris"), NOON));
+    assert_eq!(r.done.lock().unwrap().len(), 1);
+    assert_eq!(said, vec!["C'est tape.".to_string()]);
+}
+
+#[test]
+fn a_failing_hand_replaces_her_claim_with_the_facts() {
+    let dir = tempfile::tempdir().unwrap();
+    let policy = Policy::new(SpeechPolicy::default()).with_acts(ActPolicy {
+        enabled: true,
+        ..ActPolicy::default()
+    });
+    let mut e = Engine::new(
+        FakeCortex::repeating(Thought {
+            intentions: vec![
+                act(ActSpec::Type { text: "x".into() }),
+                Intention::Say {
+                    text: "fait".into(),
+                },
+            ],
+            tokens_used: 10,
+        }),
+        Memory::open(dir.path()).unwrap(),
+        LocalPolicy::from_policy(policy),
+        Config::default(),
+        D0,
+    )
+    .unwrap();
+    e.set_hands(Box::new(RecordingHands {
+        fail: true,
+        ..RecordingHands::default()
+    }));
+    e.set_focus(focus("notepad.exe", "n"), NOON);
+    let said = bubbles(&e.handle(Event::user_message("ecris"), NOON));
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].starts_with("Je n'ai pas pu le faire"), "{said:?}");
+}

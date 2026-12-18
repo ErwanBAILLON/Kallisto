@@ -6,7 +6,9 @@ use crate::ports::{HandsPort, MemoryPort, PolicyPort};
 use crate::scheduler::{Decision, Scheduler, SchedulerConfig};
 use kallisto_cortex::{ActSpec, Cortex, Intention};
 use kallisto_memory::Usage;
-use kallisto_policy::{scrub_secrets, Action, Blacklist, Context, Focus, Request, Verdict};
+use kallisto_policy::{
+    scrub_secrets, ActDeny, Action, Blacklist, Context, DenyReason, Focus, Request, Verdict,
+};
 use std::io;
 
 #[derive(Debug, Clone)]
@@ -269,10 +271,50 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             self.drives.satisfy(dominant);
         }
         let mut out = vec![];
-        for intention in thought.intentions {
-            self.apply(intention, &event, now, &mut out);
+        // Acts run first, and she only learns the outcome now. Whatever she said
+        // in this same breath was written before it was known: if an act did not
+        // go through, her words are replaced by the facts, never shown as said.
+        let (acts, rest): (Vec<_>, Vec<_>) = thought
+            .intentions
+            .into_iter()
+            .partition(|i| matches!(i, Intention::Act { .. }));
+        let mut failure: Option<String> = None;
+        for intention in acts {
+            if let Intention::Act { action } = intention {
+                let ctx = self.context(now);
+                if let Err(why) = self.act(to_action(action), &ctx, now) {
+                    failure.get_or_insert(why);
+                }
+            }
+        }
+        let mut told = false;
+        for intention in rest {
+            match (&failure, intention) {
+                (Some(why), Intention::Say { .. } | Intention::Ask { .. }) => {
+                    if !told {
+                        told = true;
+                        self.apply(
+                            Intention::Say {
+                                text: format!("Je n'ai pas pu le faire : {why}."),
+                            },
+                            &event,
+                            now,
+                            &mut out,
+                        );
+                    }
+                }
+                (_, intention) => self.apply(intention, &event, now, &mut out),
+            }
         }
         out
+    }
+
+    fn context(&self, now: i64) -> Context {
+        Context {
+            day: now.div_euclid(86_400),
+            hour_local: hour_of(now),
+            user_busy: self.user_busy,
+        }
     }
 
     fn apply(&mut self, intention: Intention, event: &Event, now: i64, out: &mut Vec<Outgoing>) {
@@ -300,7 +342,8 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
                     self.log(now, &format!("note: {text}"));
                 }
             }
-            Intention::Act { action } => self.act(to_action(action), &ctx, now),
+            // Acts are run by the caller, before any speech (see `wake`).
+            Intention::Act { .. } => {}
             Intention::SetGoal { text } => self.log(now, &format!("but: {text}")),
             Intention::Sleep => self.log(now, "dort un peu"),
             // Consolidation intentions only make sense while sleeping.
@@ -310,7 +353,8 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
         }
     }
 
-    fn act(&mut self, action: Action, ctx: &Context, now: i64) {
+    /// Try an action. `Err` carries a short plain-French reason for the user.
+    fn act(&mut self, action: Action, ctx: &Context, now: i64) -> Result<(), String> {
         let what = action.describe();
         let req = Request::Act {
             action: action.clone(),
@@ -319,14 +363,32 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
         };
         match self.policy.check(&req, ctx) {
             Verdict::Allow => match &self.hands {
-                None => self.log(now, &format!("pas de mains: {what}")),
+                None => {
+                    self.log(now, &format!("pas de mains: {what}"));
+                    Err("je n'ai pas de mains actives".into())
+                }
                 Some(h) => match h.perform(&action) {
-                    Ok(()) => self.log(now, &format!("agit: {what}")),
-                    Err(e) => self.log(now, &format!("action ratee ({what}): {e}")),
+                    Ok(()) => {
+                        self.log(now, &format!("agit: {what}"));
+                        Ok(())
+                    }
+                    Err(e) => {
+                        self.log(now, &format!("action ratee ({what}): {e}"));
+                        Err(if e.contains("killed") {
+                            "l'arrêt d'urgence est enclenché".into()
+                        } else if e.contains("refused") {
+                            "les règles l'ont refusé au dernier moment".into()
+                        } else {
+                            "l'action a échoué".into()
+                        })
+                    }
                 },
             },
             // The journal never records the text she tried to type.
-            Verdict::Deny(reason) => self.log(now, &format!("refus d'agir ({reason:?}): {what}")),
+            Verdict::Deny(reason) => {
+                self.log(now, &format!("refus d'agir ({reason:?}): {what}"));
+                Err(deny_text(&reason).into())
+            }
         }
     }
 
@@ -393,5 +455,27 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             &format!("sommeil: {kept} element(s) consolides pour {target_day}"),
         );
         true
+    }
+}
+
+/// The refusal in words the user can read.
+fn deny_text(reason: &DenyReason) -> &'static str {
+    match reason {
+        DenyReason::QuietHours => "ce sont mes heures calmes",
+        DenyReason::UserBusy => "tu es en train d'utiliser l'ordinateur",
+        DenyReason::DailyLimit => "ma limite du jour est atteinte",
+        DenyReason::Unavailable => "mes garde-fous ne répondent pas",
+        DenyReason::Act(a) => match a {
+            ActDeny::AppNotAllowed => "le programme au premier plan n'est pas autorisé",
+            ActDeny::ClickOutside => "le clic tombait hors de la fenêtre vérifiée",
+            ActDeny::Disabled => "mes mains sont désactivées",
+            ActDeny::QuietHours => "ce sont mes heures calmes",
+            ActDeny::UserBusy => "tu es en train d'utiliser l'ordinateur",
+            ActDeny::NoFocus => "je ne vois pas quelle fenêtre est au premier plan",
+            ActDeny::Blacklisted => "la fenêtre est sur ma liste noire",
+            ActDeny::RateLimit => "j'ai atteint ma limite par minute",
+            ActDeny::DailyLimit => "j'ai atteint ma limite du jour",
+            ActDeny::UnsafeAction => "cette action n'est jamais permise",
+        },
     }
 }

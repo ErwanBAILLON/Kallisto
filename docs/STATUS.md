@@ -11,7 +11,7 @@
 | Windows build of services and body | CI (`windows-latest`) | running the body on a real screen |
 | Idle sensor (`GetLastInputInfo`) | compiles on Windows | its values on a real desktop |
 | The model (`claude -p`) | JSON envelope parsing, error mapping | a real answer following the persona schema; headless authentication (it failed in the build environment) |
-| Acting rules (blacklist, allowlisted chords, rates, kill) | 11 policy tests, 8 hands tests, 4 hands-over-HTTP tests, 8 engine tests, ten-day random run with an independent oracle, 20 deliberate regressions all caught, smoke test | that the blacklist words cover *your* sensitive windows |
+| Acting rules (blacklist, allowlisted chords, rates, kill) | 11 policy tests, 8 hands tests, 4 hands-over-HTTP tests, 8 engine tests, ten-day random run with an independent oracle, 20 deliberate regressions all caught, smoke test | that the blacklist words cover *your* sensitive windows. Live hands in Notepad and the `KILL` file were exercised on a real Windows PC on 2026-12-18 |
 | Hands on a real desktop (`SendInput`, foreground window, process name) | compiles and lints for Windows (CI) | everything at runtime: UIPI, DPI scaling of click coordinates, Unicode typing in your apps |
 | Active-window sensor | same | its values on your PC |
 | Local model backend (OpenAI-compatible) | request/response shape, key in header only, error mapping, over real HTTP | a real Ollama/llama.cpp answering with the persona's JSON discipline |
