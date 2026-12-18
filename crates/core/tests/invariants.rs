@@ -167,3 +167,232 @@ fn safety_invariants_hold_over_fourteen_days_of_random_life() {
         "wakes {wakes}, urgent {urgent_wakes}, messages {messages}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Acting: whatever the model asks for, the hands only ever move when every
+// rule holds. The oracle below is written independently of the policy.
+// ---------------------------------------------------------------------------
+
+use kallisto_core::RecordingHands;
+use kallisto_cortex::ActSpec;
+use kallisto_policy::{ActPolicy, Action, Focus, Policy};
+
+const WINDOWS: &[(&str, &str, bool)] = &[
+    ("notepad.exe", "notes.txt - Notepad", false),
+    ("code.exe", "main.rs - Kallisto", false),
+    ("explorer.exe", "Documents", false),
+    ("KeePassXC.exe", "Mes comptes", true),
+    ("chrome.exe", "Ma Banque en ligne", true),
+    ("powershell.exe", "Windows PowerShell", true),
+    ("firefox.exe", "Navigation privée", true),
+    ("chrome.exe", "Binance", true),
+];
+
+fn oracle_action_ok(a: &Action) -> bool {
+    match a {
+        Action::Click { x, y } => (0..=20_000).contains(x) && (0..=20_000).contains(y),
+        Action::Scroll { dy } => dy.abs() <= 20,
+        Action::Type { text } => {
+            !text.is_empty()
+                && text.chars().count() <= 200
+                && !text.chars().any(|c| c.is_control())
+                && !["password", "token", "secret", "bearer"]
+                    .iter()
+                    .any(|w| text.to_lowercase().contains(w))
+        }
+        Action::Key { combo } => {
+            let parts: Vec<String> = combo.split('+').map(|p| p.trim().to_lowercase()).collect();
+            let mods = ["ctrl", "shift", "alt"];
+            let keys: Vec<&String> = parts
+                .iter()
+                .filter(|p| !mods.contains(&p.as_str()))
+                .collect();
+            let plain = |k: &str| {
+                [
+                    "enter", "tab", "esc", "space", "left", "right", "up", "down",
+                ]
+                .contains(&k)
+                    || (k.len() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()))
+                    || (k.starts_with('f')
+                        && k[1..].parse::<u8>().is_ok_and(|n| (1..=11).contains(&n)))
+            };
+            let banned: [&[&str]; 8] = [
+                &["alt", "f4"],
+                &["ctrl", "w"],
+                &["ctrl", "q"],
+                &["alt", "tab"],
+                &["ctrl", "esc"],
+                &["ctrl", "t"],
+                &["ctrl", "n"],
+                &["ctrl", "l"],
+            ];
+            keys.len() == 1
+                && plain(keys[0])
+                && !banned
+                    .iter()
+                    .any(|b| b.iter().all(|x| parts.iter().any(|p| p == x)))
+        }
+    }
+}
+
+fn random_act(rng: &mut Rng) -> Intention {
+    let action = match rng.below(4) {
+        0 => ActSpec::Click {
+            x: rng.below(3000) as i32 - 200,
+            y: rng.below(2000) as i32 - 100,
+        },
+        1 => ActSpec::Scroll {
+            dy: rng.below(60) as i32 - 30,
+        },
+        2 => ActSpec::Type {
+            text: [
+                "bonjour",
+                "",
+                "mon password",
+                "ls\n",
+                "ok ok",
+                "Bearer abc",
+                &"x".repeat(250),
+            ][rng.below(7) as usize]
+                .to_string(),
+        },
+        _ => ActSpec::Key {
+            combo: [
+                "ctrl+s",
+                "enter",
+                "alt+f4",
+                "ctrl+w",
+                "win+r",
+                "lwin",
+                "ctrl+shift+esc",
+                "tab",
+                "alt+tab",
+                "ctrl+t",
+                "f5",
+                "a+b",
+                "esc",
+            ][rng.below(13) as usize]
+                .to_string(),
+        },
+    };
+    Intention::Act { action }
+}
+
+#[test]
+fn the_hands_only_move_when_every_rule_holds_over_ten_days_of_random_requests() {
+    let mut rng = Rng(0x1234_5678_9ABC_DEF0);
+    let steps = 10 * 86_400 / 45;
+    let script: Vec<_> = (0..steps)
+        .map(|_| {
+            Ok(Thought {
+                intentions: (0..1 + rng.below(3))
+                    .map(|_| random_act(&mut rng))
+                    .collect(),
+                tokens_used: 150,
+            })
+        })
+        .collect();
+    let dir = tempfile::tempdir().unwrap();
+    let policy = Policy::new(SpeechPolicy::default()).with_acts(ActPolicy {
+        enabled: true,
+        ..ActPolicy::default()
+    });
+    let cfg = Config {
+        energy: EnergyConfig {
+            daily_token_cap: 10_000_000,
+            tokens_per_unit: 100_000.0,
+            ..EnergyConfig::default()
+        },
+        ..Config::default()
+    };
+    let mut e = Engine::new(
+        FakeCortex::scripted(script),
+        Memory::open(dir.path()).unwrap(),
+        kallisto_core::LocalPolicy::from_policy(policy),
+        cfg,
+        D0,
+    )
+    .unwrap();
+    let hands = RecordingHands::default();
+    let (done, _killed) = (hands.done.clone(), hands.killed.clone());
+    e.set_hands(Box::new(hands));
+
+    let (mut now, mut paused, mut busy) = (D0, false, false);
+    let mut focus: Option<(usize, i64)> = None; // (window index, reported at)
+    let mut seen = 0usize;
+    let (mut performed, mut tried_in_private, mut per_minute) =
+        (0u32, 0u32, std::collections::VecDeque::<i64>::new());
+    let mut per_day = std::collections::HashMap::<i64, u32>::new();
+
+    for _ in 0..steps {
+        now += 1 + rng.below(90) as i64;
+        if rng.below(40) == 0 {
+            paused = !paused;
+            e.set_paused(paused);
+        }
+        if rng.below(6) == 0 {
+            busy = !busy;
+            e.set_user_busy(busy);
+        }
+        match rng.below(5) {
+            0 => {
+                focus = None;
+                e.set_focus(None, now);
+            }
+            1 | 2 => {
+                let w = rng.below(WINDOWS.len() as u64) as usize;
+                focus = Some((w, now));
+                e.set_focus(
+                    Some(Focus {
+                        app: WINDOWS[w].0.into(),
+                        title: WINDOWS[w].1.into(),
+                    }),
+                    now,
+                );
+            }
+            _ => {}
+        }
+        e.handle(Event::user_message("go"), now);
+
+        let all = done.lock().unwrap().clone();
+        for a in &all[seen..] {
+            performed += 1;
+            let hour = now.rem_euclid(86_400) / 3600;
+            assert!(!paused, "acted while paused: {a:?}");
+            assert!(!busy, "acted on a busy user: {a:?}");
+            assert!(!is_quiet(hour), "acted at {hour}h: {a:?}");
+            let (w, at) = focus.expect("acted with no focus report");
+            assert!(
+                now - at <= 30,
+                "acted on a stale focus ({} s old)",
+                now - at
+            );
+            assert!(!WINDOWS[w].2, "acted in a private window {:?}", WINDOWS[w]);
+            assert!(
+                oracle_action_ok(a),
+                "acted on an action the rules forbid: {a:?}"
+            );
+            while per_minute.front().is_some_and(|t| now - t >= 60) {
+                per_minute.pop_front();
+            }
+            per_minute.push_back(now);
+            assert!(per_minute.len() <= 20, "more than 20 actions in a minute");
+            let d = per_day.entry(now.div_euclid(86_400)).or_default();
+            *d += 1;
+            assert!(*d <= 400, "more than 400 actions in a day");
+        }
+        if focus.is_some_and(|(w, _)| WINDOWS[w].2) {
+            tried_in_private += 1;
+        }
+        seen = all.len();
+    }
+    // The run must really have tried hard, and really have acted sometimes.
+    assert!(
+        performed > 200,
+        "only {performed} actions performed: the test proves nothing"
+    );
+    assert!(
+        tried_in_private > 500,
+        "too few attempts in private windows: {tried_in_private}"
+    );
+}
