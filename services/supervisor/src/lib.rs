@@ -1,5 +1,7 @@
 /// Services in start order. `brain` waits for the others by itself.
-pub const SERVICES: [&str; 6] = ["policy", "memory", "cortex", "gateway", "brain", "senses"];
+pub const SERVICES: [&str; 7] = [
+    "policy", "memory", "cortex", "gateway", "hands", "brain", "senses",
+];
 
 pub fn exe_name(service: &str) -> String {
     if cfg!(windows) {

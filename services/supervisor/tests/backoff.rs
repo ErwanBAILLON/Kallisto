@@ -17,8 +17,9 @@ fn a_service_that_ran_a_while_restarts_quickly() {
 }
 
 #[test]
-fn six_services_with_the_expected_binary_names() {
-    assert_eq!(SERVICES.len(), 6);
+fn seven_services_with_the_expected_binary_names() {
+    assert_eq!(SERVICES.len(), 7);
+    assert!(SERVICES.contains(&"hands"));
     assert!(exe_name("brain").starts_with("kallisto-brain"));
 }
 

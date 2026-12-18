@@ -9,7 +9,11 @@ name = "kallisto-senses"
 path = "src/main.rs"
 
 [dependencies]
+kallisto-policy = { path = "../../crates/policy" }
 kallisto-api = { path = "../../crates/api" }
 kallisto-senses = { path = "../../crates/senses" }
 serde_json.workspace = true
 ureq = "2"
+
+[target.'cfg(windows)'.dependencies]
+kallisto-hands = { path = "../../crates/hands" }

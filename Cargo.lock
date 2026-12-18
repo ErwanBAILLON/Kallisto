@@ -928,6 +928,8 @@ name = "svc-senses"
 version = "0.1.0"
 dependencies = [
  "kallisto-api",
+ "kallisto-hands",
+ "kallisto-policy",
  "kallisto-senses",
  "serde_json",
  "ureq",

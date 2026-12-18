@@ -14,6 +14,18 @@ fn every(secs: u64, mut f: impl FnMut() + Send + 'static) {
     });
 }
 
+/// The window that has the focus (Windows only; unknown elsewhere).
+#[cfg(windows)]
+fn foreground() -> Option<kallisto_policy::Focus> {
+    use kallisto_hands::Desktop;
+    kallisto_hands::windows::WindowsDesktop.focus()
+}
+
+#[cfg(not(windows))]
+fn foreground() -> Option<kallisto_policy::Focus> {
+    None
+}
+
 fn main() {
     let brain_url = env_or("KALLISTO_BRAIN_URL", "http://127.0.0.1:7100");
 
@@ -27,7 +39,8 @@ fn main() {
     let url = brain_url.clone();
     every(15, move || {
         if let Some(idle) = idle_secs() {
-            let _ = HttpBrain::new(&url).presence(idle < 300, idle < 10);
+            let focus = foreground();
+            let _ = HttpBrain::new(&url).presence_with_focus(idle < 300, idle < 10, focus.as_ref());
         }
     });
 

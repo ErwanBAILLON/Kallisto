@@ -1,3 +1,4 @@
+use kallisto_policy::{ActPolicy, Blacklist};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -32,4 +33,23 @@ pub fn wait_healthy(base: &str, secs: u64) -> bool {
         std::thread::sleep(Duration::from_millis(500));
     }
     false
+}
+
+/// The user's blacklist entries from `KALLISTO_BLACKLIST` (comma separated).
+pub fn blacklist_from_env() -> Blacklist {
+    Blacklist::with_extra(
+        env_or("KALLISTO_BLACKLIST", "")
+            .split(',')
+            .map(str::to_owned),
+    )
+}
+
+/// Acting is off unless `KALLISTO_ACT=on`. The policy, the hands and the
+/// brain (for the card) all read the same variables.
+pub fn act_policy_from_env() -> ActPolicy {
+    ActPolicy {
+        enabled: env_or("KALLISTO_ACT", "off") == "on",
+        blacklist: blacklist_from_env(),
+        ..ActPolicy::default()
+    }
 }
