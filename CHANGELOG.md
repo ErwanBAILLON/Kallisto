@@ -18,7 +18,7 @@ She knows where she is, and she can act (off by default).
   focus re-read after taking the turn and watched during the action, clicks bound to the checked program.
 - Windows CI smoke test now uses a native fake model (`tools/fake-claude`) instead of a shell script, so it
   really exercises the stack on Windows.
-- Tests: 130 Rust; ten-day random acting run checked by an independent oracle; mutation checks (20 deliberate
+- Tests: 129 Rust; ten-day random acting run checked by an independent oracle; mutation checks (20 deliberate
   regressions, all caught); smoke test covers allowed, refused and killed actions.
 - Local models: `KALLISTO_CORTEX_BACKEND=openai` talks to any OpenAI-compatible server (tested over real HTTP;
   not tried against a real Ollama here).
