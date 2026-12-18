@@ -5,6 +5,12 @@ html, body { margin: 0; background: transparent; overflow: hidden; font-family: 
   border-radius: 14px; font-size: 14px; line-height: 1.35; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
 #bubble::after { content: ""; position: absolute; bottom: -8px; left: 50%; border: 8px solid transparent; border-top-color: #fff; border-bottom: 0; }
 #bubble[hidden] { display: none; }
+#talk { position: absolute; top: 6px; left: 10px; right: 10px; margin: 0; }
+#talk[hidden] { display: none; }
+#said { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 2px solid #6c4bd8; border-radius: 12px; font: 14px "Segoe UI", sans-serif;
+  color: #2b1b4d; background: #fff; box-shadow: 0 4px 16px rgba(0,0,0,.25); outline: none; user-select: text; }
+#said:focus { border-color: #b9a6ff; }
+#k { cursor: pointer; }
 
 #k .eyes-closed, #k .zzz, #k .mouth { display: none; }
 #k.idle { animation: breathe 3.2s ease-in-out infinite; transform-origin: 50% 100%; }

@@ -34,3 +34,12 @@ test('clamp keeps the sprite in the window', () => {
   assert.strictEqual(L.clamp(150, 0, 100), 100);
   assert.strictEqual(L.clamp(50, 0, 100), 50);
 });
+
+test('what is typed becomes a say message, trimmed and capped, never empty', () => {
+  assert.deepStrictEqual(JSON.parse(L.outgoing('  salut  ')), { kind: 'say', text: 'salut' });
+  assert.strictEqual(L.outgoing('   '), null);
+  assert.strictEqual(L.outgoing(''), null);
+  assert.strictEqual(L.outgoing(undefined), null);
+  assert.strictEqual(JSON.parse(L.outgoing('x'.repeat(900))).text.length, 500);
+  assert.deepStrictEqual(JSON.parse(L.outgoing('a"b')), { kind: 'say', text: 'a"b' });
+});

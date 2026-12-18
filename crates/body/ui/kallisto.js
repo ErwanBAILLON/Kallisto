@@ -39,8 +39,38 @@
     setTimeout(wander, L.nextWanderDelayMs(Math.random));
   }
 
+  let socket = null;
+  const talk = document.getElementById('talk');
+  const said = document.getElementById('said');
+
+  function openTalk() {
+    talk.hidden = false;
+    said.focus();
+  }
+  function closeTalk() {
+    talk.hidden = true;
+    said.value = '';
+  }
+  k.addEventListener('click', () => (talk.hidden ? openTalk() : closeTalk()));
+  said.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeTalk();
+  });
+  talk.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const out = L.outgoing(said.value);
+    if (!out) return;
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      socket.send(out);
+      closeTalk();
+      say('…');
+    } else {
+      say('Je ne suis pas joignable pour le moment.');
+    }
+  });
+
   function connect() {
     const ws = new WebSocket(WS_URL);
+    socket = ws;
     ws.onmessage = (ev) => {
       const m = L.parseMessage(ev.data);
       if (!m) return;

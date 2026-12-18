@@ -32,7 +32,13 @@
     return Math.max(min, Math.min(max, x));
   }
 
-  const api = { bubbleDurationMs, moodFromState, parseMessage, nextWanderDelayMs, clamp };
+  // What the input box sends: {"kind":"say","text":...}, or null for nothing worth sending.
+  function outgoing(text) {
+    const t = String(text == null ? '' : text).trim().slice(0, 500);
+    return t ? JSON.stringify({ kind: 'say', text: t }) : null;
+  }
+
+  const api = { outgoing, bubbleDurationMs, moodFromState, parseMessage, nextWanderDelayMs, clamp };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KallistoLogic = api;
 })(typeof window !== 'undefined' ? window : this);
