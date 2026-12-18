@@ -256,64 +256,66 @@ pub enum ActDeny {
     UnsafeAction,
 }
 
-/// Chords are an allowlist: a modifier from `MODIFIERS`, then exactly one key
-/// from `plain_key`. Anything else (the Windows key under any name, media keys,
-/// unknown names, two keys) is refused, as are the few allowed pieces whose
-/// combination closes, quits, switches or opens system surfaces.
-const MODIFIERS: &[&str] = &["ctrl", "shift", "alt"];
-
-const FORBIDDEN_COMBOS: &[&str] = &[
-    "alt+f4",
-    "alt+ctrl+del",
-    "ctrl+esc+shift",
-    "ctrl+esc",
-    "alt+esc",
-    "alt+tab",
-    "alt+shift+tab",
-    "ctrl+w",
-    "ctrl+q",
-    "ctrl+f4",
-    "f12",
-    "ctrl+shift+i",
-    "ctrl+shift+j",
-    "ctrl+shift+n",
-    "ctrl+shift+p",
-    "ctrl+shift+t",
-    "ctrl+t",
-    "ctrl+n",
-    "ctrl+l",
-    "ctrl+shift+del",
-    "ctrl+alt+t",
-    "ctrl+alt+del",
-    // focus an address bar or open a launcher: typed text would become a command
-    "alt+d",
-    "f4",
-    "f6",
-    "ctrl+e",
-    "alt+space",
-    "ctrl+o",
-    "ctrl+shift+o",
+/// Chords are an explicit allowlist of what editing a text needs. Anything
+/// else is refused: Alt+letter menu accelerators, function keys that focus
+/// address bars, the Windows key under any name, close/quit/switch/new-tab
+/// chords, launchers.
+const ALLOWED_CHORDS: &[&str] = &[
+    // keys on their own
+    "enter",
+    "tab",
+    "esc",
+    "backspace",
+    "del",
+    "space",
+    "left",
+    "right",
+    "up",
+    "down",
+    "home",
+    "end",
+    "pageup",
+    "pagedown",
+    "f5",
+    // selection
+    "shift+left",
+    "shift+right",
+    "shift+up",
+    "shift+down",
+    "shift+home",
+    "shift+end",
+    "shift+pageup",
+    "shift+pagedown",
+    "shift+tab",
+    "shift+enter",
+    "shift+space",
+    // editing
+    "ctrl+a",
+    "ctrl+c",
+    "ctrl+v",
+    "ctrl+x",
+    "ctrl+z",
+    "ctrl+y",
+    "ctrl+s",
+    "ctrl+f",
+    "ctrl+shift+z",
+    "ctrl+shift+s",
+    "ctrl+home",
+    "ctrl+end",
+    "ctrl+left",
+    "ctrl+right",
+    "ctrl+up",
+    "ctrl+down",
+    "ctrl+backspace",
+    "ctrl+del",
+    "ctrl+shift+left",
+    "ctrl+shift+right",
+    "ctrl+shift+home",
+    "ctrl+shift+end",
 ];
 
-fn plain_key(k: &str) -> bool {
-    matches!(
-        k,
-        "enter"
-            | "tab"
-            | "esc"
-            | "backspace"
-            | "del"
-            | "space"
-            | "left"
-            | "up"
-            | "right"
-            | "down"
-            | "home"
-            | "end"
-            | "pageup"
-            | "pagedown"
-    ) || (k.chars().count() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()))
-        || (k.starts_with('f') && k[1..].parse::<u8>().is_ok_and(|n| (1..=11).contains(&n)))
+fn is_single_alnum(k: &str) -> bool {
+    k.chars().count() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
 fn normalise_chord(combo: &str) -> Option<String> {
@@ -333,29 +335,23 @@ fn normalise_chord(combo: &str) -> Option<String> {
         })
         .collect();
     parts.sort();
-    // The same key twice is nonsense, not a chord.
     let before = parts.len();
     parts.dedup();
-    if before != parts.len() || parts.iter().any(|p| p.is_empty()) {
-        return None;
-    }
-    let keys = parts
-        .iter()
-        .filter(|p| !MODIFIERS.contains(&p.as_str()))
-        .count();
-    let known = parts
-        .iter()
-        .all(|p| MODIFIERS.contains(&p.as_str()) || plain_key(p));
-    (keys == 1 && known && parts.len() <= 4).then(|| parts.join("+"))
+    (before == parts.len() && parts.iter().all(|p| !p.is_empty())).then(|| parts.join("+"))
 }
 
 fn chord_is_forbidden(combo: &str) -> bool {
-    match normalise_chord(combo) {
-        None => true,
-        Some(n) => FORBIDDEN_COMBOS
-            .iter()
-            .any(|f| normalise_chord(f).is_some_and(|f| f == n)),
+    let Some(n) = normalise_chord(combo) else {
+        return true;
+    };
+    if ALLOWED_CHORDS
+        .iter()
+        .any(|a| normalise_chord(a).as_deref() == Some(n.as_str()))
+    {
+        return false;
     }
+    // A bare letter or digit is just a character.
+    !is_single_alnum(&n)
 }
 
 fn action_is_unsafe(a: &Action, max_text: usize) -> bool {

@@ -17,9 +17,9 @@ pub trait Desktop: Send + Sync {
     /// `cancelled` turns true when the kill switch is thrown: long actions
     /// (typing) must poll it between steps and stop.
     fn perform(&self, action: &Action, cancelled: &dyn Fn() -> bool) -> Result<(), String>;
-    /// The program that owns the window under the point (x, y), if any.
-    /// Used to make sure a click lands in the window that was checked.
-    fn app_at(&self, x: i32, y: i32) -> Option<String>;
+    /// True when the point (x, y) is inside the very window that has the
+    /// focus (same top-level window, not merely the same program).
+    fn point_in_focused_window(&self, x: i32, y: i32) -> bool;
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -93,12 +93,9 @@ impl<D: Desktop> Hands<D> {
             .map_err(HandsError::Refused)?;
         let checked = focus.expect("a focus is required by the check above");
         if let Action::Click { x, y } = action {
-            // The click must land in the program that was checked.
-            let target = self.desktop.app_at(*x, *y);
-            let inside = target
-                .as_deref()
-                .is_some_and(|t| t.eq_ignore_ascii_case(&checked.app));
-            if !inside {
+            // The click must land in the window that was checked, not in some
+            // other window (of the same or another program) lying under the point.
+            if !self.desktop.point_in_focused_window(*x, *y) {
                 return Err(HandsError::Refused(ActDeny::ClickOutside));
             }
         }
@@ -131,8 +128,8 @@ impl<D: Desktop> Hands<D> {
 pub struct DryRun {
     pub focus: Mutex<Option<Focus>>,
     pub done: Mutex<Vec<Action>>,
-    /// Which program a click lands in. `None` (default) means "the focused one".
-    pub click_lands_in: Mutex<Option<Option<String>>>,
+    /// When set, clicks land outside the focused window.
+    pub click_outside: Mutex<bool>,
 }
 
 impl DryRun {
@@ -140,17 +137,14 @@ impl DryRun {
         Self {
             focus: Mutex::new(focus),
             done: Mutex::new(vec![]),
-            click_lands_in: Mutex::new(None),
+            click_outside: Mutex::new(false),
         }
     }
 }
 
 impl Desktop for DryRun {
-    fn app_at(&self, _x: i32, _y: i32) -> Option<String> {
-        match self.click_lands_in.lock().unwrap().clone() {
-            Some(over) => over,
-            None => self.focus().map(|f| f.app),
-        }
+    fn point_in_focused_window(&self, _x: i32, _y: i32) -> bool {
+        !*self.click_outside.lock().unwrap()
     }
     fn focus(&self) -> Option<Focus> {
         self.focus.lock().unwrap().clone()
@@ -163,8 +157,8 @@ impl Desktop for DryRun {
 }
 
 impl<T: Desktop + Sync> Desktop for std::sync::Arc<T> {
-    fn app_at(&self, x: i32, y: i32) -> Option<String> {
-        (**self).app_at(x, y)
+    fn point_in_focused_window(&self, x: i32, y: i32) -> bool {
+        (**self).point_in_focused_window(x, y)
     }
     fn focus(&self) -> Option<Focus> {
         (**self).focus()

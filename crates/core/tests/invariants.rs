@@ -203,36 +203,36 @@ fn oracle_action_ok(a: &Action) -> bool {
                     .any(|w| text.to_lowercase().contains(w))
         }
         Action::Key { combo } => {
-            let parts: Vec<String> = combo.split('+').map(|p| p.trim().to_lowercase()).collect();
-            let mods = ["ctrl", "shift", "alt"];
-            let keys: Vec<&String> = parts
-                .iter()
-                .filter(|p| !mods.contains(&p.as_str()))
-                .collect();
-            let plain = |k: &str| {
-                [
-                    "enter", "tab", "esc", "space", "left", "right", "up", "down",
-                ]
-                .contains(&k)
-                    || (k.len() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()))
-                    || (k.starts_with('f')
-                        && k[1..].parse::<u8>().is_ok_and(|n| (1..=11).contains(&n)))
-            };
-            let banned: [&[&str]; 8] = [
-                &["alt", "f4"],
-                &["ctrl", "w"],
-                &["ctrl", "q"],
-                &["alt", "tab"],
-                &["ctrl", "esc"],
-                &["ctrl", "t"],
-                &["ctrl", "n"],
-                &["ctrl", "l"],
+            let mut parts: Vec<String> =
+                combo.split('+').map(|p| p.trim().to_lowercase()).collect();
+            parts.sort();
+            let key = parts.join("+");
+            // Independent statement of the allowlist: sorted chord sets.
+            let allowed = [
+                "enter",
+                "tab",
+                "esc",
+                "space",
+                "left",
+                "right",
+                "up",
+                "down",
+                "f5",
+                "a",
+                "7",
+                "ctrl+s",
+                "ctrl+z",
+                "ctrl+c",
+                "ctrl+v",
+                "ctrl+a",
+                "ctrl+left",
+                "left+shift",
             ];
-            keys.len() == 1
-                && plain(keys[0])
-                && !banned
-                    .iter()
-                    .any(|b| b.iter().all(|x| parts.iter().any(|p| p == x)))
+            allowed.iter().any(|a| {
+                let mut p: Vec<&str> = a.split('+').collect();
+                p.sort();
+                p.join("+") == key
+            })
         }
     }
 }

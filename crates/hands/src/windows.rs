@@ -15,8 +15,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     KEYEVENTF_UNICODE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetAncestor, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, SetCursorPos,
-    WindowFromPoint, GA_ROOT,
+    GetAncestor, GetClassNameW, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId,
+    SetCursorPos, WindowFromPoint, GA_ROOT,
 };
 
 pub struct WindowsDesktop;
@@ -97,16 +97,17 @@ fn process_name(hwnd: HWND) -> String {
 }
 
 impl Desktop for WindowsDesktop {
-    fn app_at(&self, x: i32, y: i32) -> Option<String> {
-        // SAFETY: plain Win32 calls; a null handle is handled.
+    fn point_in_focused_window(&self, x: i32, y: i32) -> bool {
+        // SAFETY: plain Win32 calls; null handles are handled.
         unsafe {
-            let hwnd = WindowFromPoint(POINT { x, y });
-            if hwnd.is_null() {
-                return None;
+            let fg = GetForegroundWindow();
+            let under = WindowFromPoint(POINT { x, y });
+            if fg.is_null() || under.is_null() {
+                return false;
             }
-            let root = GetAncestor(hwnd, GA_ROOT);
-            let app = process_name(if root.is_null() { hwnd } else { root });
-            (!app.is_empty()).then_some(app)
+            let root = GetAncestor(under, GA_ROOT);
+            let root = if root.is_null() { under } else { root };
+            root == GetAncestor(fg, GA_ROOT) || root == fg
         }
     }
 
@@ -114,6 +115,14 @@ impl Desktop for WindowsDesktop {
         // SAFETY: no arguments; may return a null handle.
         let hwnd = unsafe { GetForegroundWindow() };
         if hwnd.is_null() {
+            return None;
+        }
+        // Dialogs (class #32770: Save As, Open, message boxes, elevation prompts)
+        // are treated as unknown: typed text there can pick files or confirm things.
+        let mut class = [0u16; 64];
+        // SAFETY: class is valid for 64 u16.
+        let cn = unsafe { GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32) };
+        if String::from_utf16_lossy(&class[..cn.max(0) as usize]) == "#32770" {
             return None;
         }
         let mut buf = [0u16; 512];
