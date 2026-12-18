@@ -64,4 +64,4 @@ services/*       one binary each + services/supervisor (the `kallisto` binary)
 
 ## Licence
 
-Not chosen yet: until a `LICENSE` file is added, all rights are reserved by the author.
+Apache-2.0, see [LICENSE](LICENSE).
