@@ -9,6 +9,7 @@ kallisto-core = { path = "../core" }
 kallisto-policy = { path = "../policy" }
 kallisto-cortex = { path = "../cortex" }
 kallisto-memory = { path = "../memory" }
+kallisto-hands = { path = "../hands" }
 serde_json.workspace = true
 tiny_http = "0.12"
 ureq = "2"

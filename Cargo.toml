@@ -8,11 +8,13 @@ members = [
   "crates/api",
   "crates/senses",
   "crates/channels",
+  "crates/hands",
   "services/policy",
   "services/memory",
   "services/cortex",
   "services/brain",
   "services/senses",
+  "services/hands",
   "services/gateway",
   "services/supervisor",
 ]

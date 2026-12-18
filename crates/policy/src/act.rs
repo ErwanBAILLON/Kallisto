@@ -41,6 +41,21 @@ pub struct Focus {
     pub title: String,
 }
 
+/// Text that comes from another program: no control characters or newlines
+/// (they could forge lines of her card), runs of spaces collapsed, length capped.
+pub fn clean(s: &str, max: usize) -> String {
+    let flat: String = s
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    flat.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(max)
+        .collect()
+}
+
 /// Apps and titles she must neither read nor touch.
 #[derive(Debug, Clone)]
 pub struct Blacklist {
@@ -107,6 +122,24 @@ const BUILT_IN: &[&str] = &[
     "gestionnaire des taches",
     "windows security",
     "securite windows",
+    // anything that turns typed text into commands
+    "powershell",
+    "pwsh",
+    "cmd.exe",
+    "command prompt",
+    "invite de commandes",
+    "windowsterminal",
+    "windows terminal",
+    "wt.exe",
+    "wsl",
+    "bash",
+    "mintty",
+    "putty",
+    "conhost",
+    "terminal",
+    "xterm",
+    "run dialog",
+    "executer",
     // private browsing
     "incognito",
     "inprivate",
@@ -162,8 +195,7 @@ impl Blacklist {
         if self.hits(focus) {
             "fenetre privee (masquee)".to_owned()
         } else {
-            let title: String = focus.title.chars().take(80).collect();
-            format!("{} - {}", focus.app, title)
+            format!("{} - {}", clean(&focus.app, 40), clean(&focus.title, 80))
         }
     }
 }
@@ -208,59 +240,98 @@ pub enum ActDeny {
     UnsafeAction,
 }
 
-const FORBIDDEN_CHORDS: &[&str] = &[
+/// Chords are an allowlist: a modifier from `MODIFIERS`, then exactly one key
+/// from `plain_key`. Anything else (the Windows key under any name, media keys,
+/// unknown names, two keys) is refused, as are the few allowed pieces whose
+/// combination closes, quits, switches or opens system surfaces.
+const MODIFIERS: &[&str] = &["ctrl", "shift", "alt"];
+
+const FORBIDDEN_COMBOS: &[&str] = &[
     "alt+f4",
-    "ctrl+alt+delete",
-    "ctrl+alt+del",
-    "ctrl+shift+escape",
-    "ctrl+shift+esc",
-    "win+r",
-    "win+l",
-    "win+x",
-    "win+e",
-    "win+pause",
+    "alt+ctrl+del",
+    "ctrl+esc+shift",
+    "ctrl+esc",
+    "alt+esc",
+    "alt+tab",
+    "alt+shift+tab",
     "ctrl+w",
     "ctrl+q",
-    "alt+tab",
-    "ctrl+alt+t",
-    "win+d",
-    "win+tab",
+    "ctrl+f4",
     "f12",
     "ctrl+shift+i",
     "ctrl+shift+j",
+    "ctrl+shift+n",
+    "ctrl+shift+p",
+    "ctrl+shift+t",
+    "ctrl+t",
+    "ctrl+n",
+    "ctrl+l",
+    "ctrl+shift+del",
+    "ctrl+alt+t",
+    "ctrl+alt+del",
 ];
 
-fn normalise_chord(combo: &str) -> String {
+fn plain_key(k: &str) -> bool {
+    matches!(
+        k,
+        "enter"
+            | "tab"
+            | "esc"
+            | "backspace"
+            | "del"
+            | "space"
+            | "left"
+            | "up"
+            | "right"
+            | "down"
+            | "home"
+            | "end"
+            | "pageup"
+            | "pagedown"
+    ) || (k.chars().count() == 1 && k.chars().all(|c| c.is_ascii_alphanumeric()))
+        || (k.starts_with('f') && k[1..].parse::<u8>().is_ok_and(|n| (1..=11).contains(&n)))
+}
+
+fn normalise_chord(combo: &str) -> Option<String> {
     let mut parts: Vec<String> = combo
         .split('+')
         .map(|p| {
             let p = fold(p.trim());
             match p.as_str() {
                 "control" => "ctrl".into(),
-                "windows" | "super" | "meta" | "cmd" => "win".into(),
                 "return" => "enter".into(),
                 "escape" => "esc".into(),
                 "delete" => "del".into(),
+                "pgup" => "pageup".into(),
+                "pgdn" => "pagedown".into(),
                 _ => p,
             }
         })
         .collect();
-    // A chord is a set: the order it is spelled in does not matter.
-    parts.retain(|p| !p.is_empty());
     parts.sort();
+    // The same key twice is nonsense, not a chord.
+    let before = parts.len();
     parts.dedup();
-    parts.join("+")
+    if before != parts.len() || parts.iter().any(|p| p.is_empty()) {
+        return None;
+    }
+    let keys = parts
+        .iter()
+        .filter(|p| !MODIFIERS.contains(&p.as_str()))
+        .count();
+    let known = parts
+        .iter()
+        .all(|p| MODIFIERS.contains(&p.as_str()) || plain_key(p));
+    (keys == 1 && known && parts.len() <= 4).then(|| parts.join("+"))
 }
 
 fn chord_is_forbidden(combo: &str) -> bool {
-    let n = normalise_chord(combo);
-    if n.is_empty() || n.len() > 40 {
-        return true;
+    match normalise_chord(combo) {
+        None => true,
+        Some(n) => FORBIDDEN_COMBOS
+            .iter()
+            .any(|f| normalise_chord(f).is_some_and(|f| f == n)),
     }
-    // The chord list is compared on a normalised form with sorted modifiers.
-    FORBIDDEN_CHORDS.iter().any(|f| normalise_chord(f) == n)
-        // Any chord holding the Windows key plus a letter opens or controls the shell.
-        || (n.split('+').any(|p| p == "win") && n.split('+').count() > 1)
 }
 
 fn action_is_unsafe(a: &Action, max_text: usize) -> bool {
@@ -271,7 +342,7 @@ fn action_is_unsafe(a: &Action, max_text: usize) -> bool {
         Action::Type { text } => {
             text.is_empty()
                 || text.chars().count() > max_text
-                || text.chars().any(|c| c.is_control() && c != '\n')
+                || text.chars().any(|c| c.is_control())
                 || looks_like_secret(text)
         }
     }

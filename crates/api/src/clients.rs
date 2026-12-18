@@ -1,5 +1,5 @@
 use crate::http::{ApiError, Http};
-use kallisto_core::{MemoryPort, PolicyPort};
+use kallisto_core::{HandsPort, MemoryPort, PolicyPort};
 use kallisto_cortex::{Cortex, CortexError, Intention, Thought};
 use kallisto_policy::{ActDeny, Action, Context, DenyReason, Focus, Request, Verdict};
 use serde_json::{json, Value};
@@ -251,6 +251,30 @@ impl PolicyPort for HttpPolicy {
     }
 }
 
+// ---------- hands ----------
+
+pub struct HttpHands(Http);
+
+impl HttpHands {
+    pub fn new(base: &str) -> Self {
+        Self(Http::new(base, Duration::from_secs(10)))
+    }
+}
+
+impl HandsPort for HttpHands {
+    fn perform(&self, action: &Action) -> Result<(), String> {
+        self.0
+            .post("/v1/act", &json!({ "action": action_to_json(action) }))
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+    fn kill(&self, killed: bool) {
+        if let Err(e) = self.0.post("/v1/kill", &json!({ "killed": killed })) {
+            eprintln!("kallisto: could not tell the hands (killed={killed}): {e}");
+        }
+    }
+}
+
 // ---------- gateway ----------
 
 pub struct HttpGateway(Http);
@@ -281,8 +305,24 @@ impl HttpBrain {
             .map(|_| ())
     }
     pub fn presence(&self, present: bool, busy: bool) -> Result<(), ApiError> {
+        self.presence_with_focus(present, busy, None)
+    }
+    /// Presence plus the window that has the focus (`None` = unknown).
+    pub fn presence_with_focus(
+        &self,
+        present: bool,
+        busy: bool,
+        focus: Option<&Focus>,
+    ) -> Result<(), ApiError> {
         self.0
-            .post("/v1/presence", &json!({ "present": present, "busy": busy }))
+            .post(
+                "/v1/presence",
+                &json!({
+                    "present": present,
+                    "busy": busy,
+                    "focus": focus.map(focus_to_json),
+                }),
+            )
             .map(|_| ())
     }
     pub fn set_paused(&self, paused: bool) -> Result<(), ApiError> {

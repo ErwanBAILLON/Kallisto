@@ -225,6 +225,10 @@ where
                 let mut e = engine.lock().unwrap();
                 e.set_user_present(v["present"].as_bool().unwrap_or(false));
                 e.set_user_busy(v["busy"].as_bool().unwrap_or(false));
+                // `focus` absent or null means unknown. Reports are stamped with
+                // the brain's own clock, never one supplied by the sender.
+                let focus = focus_from_json(&v["focus"]);
+                e.set_focus(focus, clock());
                 Ok(Reply::empty())
             }
             ("POST", "/v1/control") => {
@@ -252,6 +256,46 @@ where
 
 pub fn system_clock() -> Arc<dyn Fn() -> i64 + Send + Sync> {
     Arc::new(local_now)
+}
+
+// ---------- hands ----------
+
+/// The hands service. Answers 423 when killed, 403 when the red zones refuse
+/// against the real focused window, 502 when the desktop fails.
+pub fn hands_handler<D: kallisto_hands::Desktop + 'static>(
+    hands: kallisto_hands::Hands<D>,
+    clock: Arc<dyn Fn() -> i64 + Send + Sync>,
+) -> impl Fn(Req) -> Reply + Send + Sync + 'static {
+    use kallisto_hands::HandsError;
+    let hands = Arc::new(hands);
+    move |req: Req| {
+        unwrap_reply((|| match (req.method.as_str(), req.path.as_str()) {
+            ("GET", "/healthz") => Ok(Reply::json(json!({ "ok": true }))),
+            ("GET", "/v1/status") => Ok(Reply::json(json!({ "killed": hands.is_killed() }))),
+            ("POST", "/v1/kill") => {
+                let v = req.json()?;
+                let killed = v["killed"]
+                    .as_bool()
+                    .ok_or_else(|| Reply::error(400, "missing boolean 'killed'"))?;
+                hands.set_killed(killed);
+                Ok(Reply::empty())
+            }
+            ("POST", "/v1/act") => {
+                let v = req.json()?;
+                let action = crate::clients::action_from_json(&v["action"])
+                    .ok_or_else(|| Reply::error(400, "unreadable action"))?;
+                match hands.act(&action, clock()) {
+                    Ok(()) => Ok(Reply::empty()),
+                    Err(HandsError::Killed) => Err(Reply::error(423, "killed")),
+                    Err(HandsError::Refused(d)) => {
+                        Err(Reply::error(403, format!("refused: {d:?}")))
+                    }
+                    Err(HandsError::Failed(e)) => Err(Reply::error(502, e)),
+                }
+            }
+            _ => Err(Reply::not_found()),
+        })())
+    }
 }
 
 // ---------- gateway ----------

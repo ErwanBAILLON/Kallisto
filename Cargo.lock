@@ -471,6 +471,7 @@ version = "0.1.0"
 dependencies = [
  "kallisto-core",
  "kallisto-cortex",
+ "kallisto-hands",
  "kallisto-memory",
  "kallisto-policy",
  "serde_json",
@@ -507,6 +508,15 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kallisto-hands"
+version = "0.1.0"
+dependencies = [
+ "kallisto-policy",
+ "tempfile",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -886,6 +896,15 @@ dependencies = [
  "kallisto-api",
  "kallisto-channels",
  "serde_json",
+]
+
+[[package]]
+name = "svc-hands"
+version = "0.1.0"
+dependencies = [
+ "kallisto-api",
+ "kallisto-hands",
+ "kallisto-policy",
 ]
 
 [[package]]
