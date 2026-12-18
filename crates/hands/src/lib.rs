@@ -174,6 +174,47 @@ impl Desktop for DryRun {
     }
 }
 
+/// Reads the REAL desktop (which window has the focus, where it is) but never
+/// sends an input: every action is only logged. This is the honest "dry run" on
+/// a real PC, where the rules are exercised against the windows you really have.
+pub struct Observe<D: Desktop> {
+    inner: D,
+    seen: Mutex<Vec<Action>>,
+}
+
+impl<D: Desktop> Observe<D> {
+    pub fn new(inner: D) -> Self {
+        Self {
+            inner,
+            seen: Mutex::new(Vec::new()),
+        }
+    }
+    /// What would have been done, in order.
+    pub fn seen(&self) -> Vec<Action> {
+        self.seen.lock().unwrap().clone()
+    }
+}
+
+impl<D: Desktop> Desktop for Observe<D> {
+    fn focus_token(&self) -> u64 {
+        self.inner.focus_token()
+    }
+    fn point_in_window(&self, token: u64, x: i32, y: i32) -> bool {
+        self.inner.point_in_window(token, x, y)
+    }
+    fn focus(&self) -> Option<Focus> {
+        self.inner.focus()
+    }
+    fn perform(&self, action: &Action, _cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+        eprintln!(
+            "kallisto-hands (observe, nothing sent): {}",
+            action.describe()
+        );
+        self.seen.lock().unwrap().push(action.clone());
+        Ok(())
+    }
+}
+
 impl<T: Desktop + Sync> Desktop for std::sync::Arc<T> {
     fn focus_token(&self) -> u64 {
         (**self).focus_token()

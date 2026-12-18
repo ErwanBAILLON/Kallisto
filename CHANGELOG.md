@@ -2,6 +2,11 @@
 
 Per-version release notes (used as the GitHub release body): [`docs/releases/`](docs/releases/).
 
+## 0.2.0-rc.8
+
+Windows dry run reads the real foreground window and sends nothing (it used a fake, empty desktop and
+refused everything with `NoFocus`). Notes: [rc.8](docs/releases/v0.2.0-rc.8.md).
+
 ## 0.2.0-rc.7
 
 `--tools=` instead of `--tools ""` (refused by wsl.exe); unreadable replies show how they began.

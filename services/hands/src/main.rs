@@ -3,6 +3,8 @@
 use kallisto_api::config::{act_policy_from_env, env_or, home_dir};
 use kallisto_api::handlers::{hands_handler, system_clock};
 use kallisto_api::server::serve;
+#[cfg(windows)]
+use kallisto_hands::Observe;
 use kallisto_hands::{DryRun, Hands};
 use kallisto_policy::Focus;
 
@@ -25,7 +27,13 @@ fn main() {
     eprintln!(
         "kallisto-hands: acting {}, {} desktop, kill file {}",
         if cfg.enabled { "ON" } else { "off" },
-        if live { "LIVE" } else { "dry-run" },
+        if live {
+            "LIVE"
+        } else if cfg!(windows) {
+            "observe-only (real windows, nothing sent)"
+        } else {
+            "dry-run"
+        },
         kill_file.display()
     );
     let handle = if live {
@@ -46,13 +54,31 @@ fn main() {
             )
         }
     } else {
-        serve(
-            &bind,
-            hands_handler(
-                Hands::new(DryRun::new(fake_focus()), cfg, kill_file),
-                system_clock(),
-            ),
-        )
+        // Dry run on Windows still looks at the real windows (and sends nothing).
+        #[cfg(windows)]
+        {
+            serve(
+                &bind,
+                hands_handler(
+                    Hands::new(
+                        Observe::new(kallisto_hands::windows::WindowsDesktop),
+                        cfg,
+                        kill_file,
+                    ),
+                    system_clock(),
+                ),
+            )
+        }
+        #[cfg(not(windows))]
+        {
+            serve(
+                &bind,
+                hands_handler(
+                    Hands::new(DryRun::new(fake_focus()), cfg, kill_file),
+                    system_clock(),
+                ),
+            )
+        }
     }
     .expect("hands: cannot bind");
     eprintln!("kallisto-hands listening on {}", handle.url());

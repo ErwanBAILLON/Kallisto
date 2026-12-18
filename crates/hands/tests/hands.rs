@@ -331,3 +331,44 @@ fn another_window_of_the_same_program_also_interrupts_an_action() {
     assert!(matches!(h.act(&typ("x"), NOON), Err(HandsError::Failed(_))));
     assert!(desk.steps.load(Ordering::SeqCst) < 10);
 }
+
+fn observing(
+    f: Option<Focus>,
+) -> (
+    tempfile::TempDir,
+    Arc<DryRun>,
+    Hands<kallisto_hands::Observe<Arc<DryRun>>>,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let inner = Arc::new(DryRun::new(f));
+    let hands = Hands::new(
+        kallisto_hands::Observe::new(inner.clone()),
+        ActPolicy {
+            enabled: true,
+            ..ActPolicy::default()
+        },
+        dir.path().join("KILL"),
+    );
+    (dir, inner, hands)
+}
+
+#[test]
+fn observe_reads_the_real_focus_but_sends_nothing() {
+    let (_d, inner, h) = observing(focus("notepad.exe", "scratch.txt"));
+    assert_eq!(h.act(&typ("bonjour"), NOON), Ok(()));
+    // the rules ran against the real focus, and the inner desktop received no input
+    assert!(
+        inner.done.lock().unwrap().is_empty(),
+        "observe must never forward an action"
+    );
+}
+
+#[test]
+fn observe_still_refuses_the_wrong_window() {
+    let (_d, inner, h) = observing(focus("chrome.exe", "YouTube"));
+    assert_eq!(
+        h.act(&typ("bonjour"), NOON),
+        Err(HandsError::Refused(ActDeny::AppNotAllowed))
+    );
+    assert!(inner.done.lock().unwrap().is_empty());
+}
