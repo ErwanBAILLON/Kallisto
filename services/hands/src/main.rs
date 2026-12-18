@@ -3,13 +3,17 @@
 use kallisto_api::config::{act_policy_from_env, env_or, home_dir};
 use kallisto_api::handlers::{hands_handler, system_clock};
 use kallisto_api::server::serve;
+#[cfg(not(windows))]
+use kallisto_hands::DryRun;
+use kallisto_hands::Hands;
 #[cfg(windows)]
 use kallisto_hands::Observe;
-use kallisto_hands::{DryRun, Hands};
+#[cfg(not(windows))]
 use kallisto_policy::Focus;
 
-/// Dry-run only: `KALLISTO_FAKE_FOCUS="app|title"` pretends that window has the
+/// Dry-run only (not on Windows, where the dry run observes the real desktop): `KALLISTO_FAKE_FOCUS="app|title"` pretends that window has the
 /// focus, so the whole stack can be smoke-tested without a desktop.
+#[cfg(not(windows))]
 fn fake_focus() -> Option<Focus> {
     let v = env_or("KALLISTO_FAKE_FOCUS", "");
     let (app, title) = v.split_once('|')?;
