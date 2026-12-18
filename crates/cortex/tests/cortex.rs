@@ -258,3 +258,17 @@ fn the_cli_really_runs_in_the_directory_it_was_given() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn a_launcher_prefix_goes_first_and_leaves_the_rest_intact() {
+    use kallisto_cortex::ClaudeCli;
+    let plain = ClaudeCli::new("wsl.exe", "P");
+    let c = ClaudeCli::new("wsl.exe", "P")
+        .with_prefix(vec!["-e".into(), "/home/u/.local/bin/claude".into()]);
+    assert_eq!(&c.args()[..2], ["-e", "/home/u/.local/bin/claude"]);
+    assert_eq!(&c.args()[2..], plain.args());
+    assert_eq!(
+        ClaudeCli::new("claude", "P").with_prefix(vec![]).args(),
+        ClaudeCli::new("claude", "P").args()
+    );
+}

@@ -161,6 +161,13 @@ impl ClaudeCli {
         self
     }
 
+    /// Arguments placed before the CLI's own, for a launcher such as
+    /// `wsl.exe -e /path/to/claude` when the model lives in another OS.
+    pub fn with_prefix(mut self, prefix: Vec<String>) -> Self {
+        self.args.splice(0..0, prefix);
+        self
+    }
+
     pub fn args(&self) -> &[String] {
         &self.args
     }

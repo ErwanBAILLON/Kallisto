@@ -39,7 +39,14 @@ fn main() {
             std::fs::create_dir_all(&cwd).expect("cortex: cannot create its working directory");
             serve(
                 &bind,
-                cortex_handler(ClaudeCli::new(cmd, PERSONA).with_workdir(cwd)),
+                cortex_handler(
+                    ClaudeCli::new(cmd, PERSONA).with_workdir(cwd).with_prefix(
+                        env_or("KALLISTO_CLAUDE_PREFIX", "")
+                            .split_whitespace()
+                            .map(str::to_owned)
+                            .collect(),
+                    ),
+                ),
             )
         }
         other => {

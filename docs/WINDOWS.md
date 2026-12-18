@@ -27,8 +27,11 @@ Also read your subscription terms about unattended automated use before leaving 
 
 Every tag publishes `kallisto-<tag>-windows-x64.zip` (and its `.sha256`) on the GitHub releases page. Unzip it
 anywhere, then use the scripts in `scripts\windows\`: `start.ps1`, `stop.ps1`, `hands-off.ps1` (the panic button,
-`-Lift` to undo) and `autostart.ps1` (start at logon, `-Remove` to undo). These scripts have not been run on a
-real PC yet. Skip section 3 if you use the release.
+`-Lift` to undo) and `autostart.ps1` (start at logon, `-Remove` to undo). Windows may refuse to run scripts ("l'exécution de scripts est désactivée"); run them with
+`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\start.ps1` (the bypass applies to that one
+process only; `autostart.ps1` already registers its task that way). To keep the model on another OS (for example
+`claude` installed in WSL), set `KALLISTO_CLAUDE_CMD=wsl.exe` and `KALLISTO_CLAUDE_PREFIX="-e /home/you/.local/bin/claude"`.
+Skip section 3 if you use the release.
 
 ## 3. Build
 

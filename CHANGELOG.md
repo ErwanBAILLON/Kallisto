@@ -2,6 +2,11 @@
 
 Per-version release notes (used as the GitHub release body): [`docs/releases/`](docs/releases/).
 
+## 0.2.0-rc.6
+
+The model can live in another OS (`KALLISTO_CLAUDE_PREFIX`). Docs: how to run the scripts when Windows
+blocks `.ps1` files. Notes: [rc.6](docs/releases/v0.2.0-rc.6.md).
+
 ## 0.2.0-rc.5
 
 You can talk to her from the sprite (click, type, Enter). Typed text is accepted only from a Tauri
