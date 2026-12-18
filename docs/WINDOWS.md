@@ -23,6 +23,13 @@ interactively once and `/login`, then retry. Without this, every wake fails (jou
 retried hourly, harmless but useless).
 Also read your subscription terms about unattended automated use before leaving it running.
 
+## 2b. Or skip the build: download the release
+
+Every tag publishes `kallisto-<tag>-windows-x64.zip` (and its `.sha256`) on the GitHub releases page. Unzip it
+anywhere, then use the scripts in `scripts\windows\`: `start.ps1`, `stop.ps1`, `hands-off.ps1` (the panic button,
+`-Lift` to undo) and `autostart.ps1` (start at logon, `-Remove` to undo). These scripts have not been run on a
+real PC yet. Skip section 3 if you use the release.
+
 ## 3. Build
 
 ```powershell

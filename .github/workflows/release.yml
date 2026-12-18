@@ -1,0 +1,56 @@
+name: release
+
+# Tagging vX.Y.Z[-rc.N] builds the Windows binaries and publishes them (with a
+# checksum) on a GitHub release. Tags containing a dash are pre-releases.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: tests
+        shell: bash
+        run: scripts/ci-run.sh tests cargo test --workspace
+      - name: build services
+        shell: bash
+        run: scripts/ci-run.sh build cargo build --release --workspace
+      - name: build the body
+        shell: bash
+        run: scripts/ci-run.sh body cargo build --release --manifest-path crates/body/src-tauri/Cargo.toml
+      - name: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="kallisto-${GITHUB_REF_NAME}-windows-x64"
+          mkdir -p "$out/bin" "$out/scripts/windows" "$out/docs"
+          for s in kallisto kallisto-policy kallisto-memory kallisto-cortex kallisto-gateway kallisto-hands kallisto-brain kallisto-senses; do
+            cp "target/release/$s.exe" "$out/bin/"
+          done
+          cp crates/body/src-tauri/target/release/kallisto-body.exe "$out/bin/"
+          cp scripts/windows/*.ps1 "$out/scripts/windows/"
+          cp docs/WINDOWS.md docs/ARCHITECTURE.md docs/STATUS.md "$out/docs/"
+          cp README.md SECURITY.md CHANGELOG.md LICENSE "$out/"
+          7z a "$out.zip" "$out" > /dev/null
+          sha256sum "$out.zip" > "$out.zip.sha256"
+          echo "ASSET=$out.zip" >> "$GITHUB_ENV"
+          cat "$out.zip.sha256"
+      - name: publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          flags=""
+          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" $flags \
+            --title "Kallisto $GITHUB_REF_NAME" \
+            --notes "Windows x64 build. Read docs/WINDOWS.md inside the archive first: acting is off by default, the real model, Telegram and the sprite are not yet validated on a real desktop (docs/STATUS.md). Verify with the .sha256 file."
