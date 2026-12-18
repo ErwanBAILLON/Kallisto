@@ -18,7 +18,18 @@ fn main() {
     let token = env_or("KALLISTO_TELEGRAM_TOKEN", "");
     let chat: Option<i64> = env_or("KALLISTO_TELEGRAM_CHAT", "").parse().ok();
 
-    let hub = Arc::new(Hub::start(&ws_bind).expect("gateway: cannot bind the WebSocket hub"));
+    // What the user types in the body reaches her exactly like a Telegram message.
+    let inbound: kallisto_channels::hub::Inbound = {
+        let brain_url = brain_url.clone();
+        Arc::new(move |text: &str| {
+            if let Err(e) = HttpBrain::new(&brain_url).event("user_message", text) {
+                eprintln!("kallisto-gateway: brain error: {e}");
+            }
+        })
+    };
+    let hub = Arc::new(
+        Hub::start_with(&ws_bind, Some(inbound)).expect("gateway: cannot bind the WebSocket hub"),
+    );
     let telegram = (!token.is_empty() && chat.is_some()).then(|| Arc::new(Telegram::new(token)));
     if telegram.is_none() {
         eprintln!("kallisto-gateway: Telegram disabled (set KALLISTO_TELEGRAM_TOKEN and KALLISTO_TELEGRAM_CHAT)");

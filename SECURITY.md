@@ -17,6 +17,7 @@ your model budget**, a path written **outside her memory directory**, and **secr
 | Form posts | POST bodies must be `application/json` (415 otherwise) | same |
 | Path traversal | a memory `day` must be a real `YYYY-MM-DD` date before any file path is built (HTTP 400) | `crates/memory/tests/memory.rs`, `guard.rs` |
 | Cross-site WebSocket hijacking | the hub only accepts Tauri origins or clients with no `Origin` | `crates/channels/tests/channels.rs` |
+| A local process putting words in her ear through the WebSocket | typed text is accepted only from a connection that presents a Tauri (or explicitly allowed) origin; a client with no `Origin` can listen but never speak; frames are capped at 4 KB, text at 500 characters, one message per 0.8 s; tests: `a_client_without_origin_can_listen_but_never_speak`, `typing_is_rate_limited_and_oversized_frames_are_refused` |
 | Policy service down | the client **fails closed**: everything is denied, she is silent | `crates/api/tests/services.rs` |
 | Strangers on Telegram | only the configured chat id is obeyed | `crates/channels/tests/channels.rs` |
 | Bot token in error messages | errors are scrubbed (`ureq` puts the URL, token included, in them) | same |
