@@ -2,6 +2,11 @@
 
 Per-version release notes (used as the GitHub release body): [`docs/releases/`](docs/releases/).
 
+## 0.2.0-rc.7
+
+`--tools=` instead of `--tools ""` (refused by wsl.exe); unreadable replies show how they began.
+Notes: [rc.7](docs/releases/v0.2.0-rc.7.md).
+
 ## 0.2.0-rc.6
 
 The model can live in another OS (`KALLISTO_CLAUDE_PREFIX`). Docs: how to run the scripts when Windows

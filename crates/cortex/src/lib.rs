@@ -99,8 +99,15 @@ pub fn parse_intentions(text: &str) -> Result<Vec<Intention>, CortexError> {
 /// Tokens = input + output + cache creation + one tenth of cache reads
 /// (cache reads are cheap, they must not look free either).
 pub fn parse_cli_output(stdout: &str) -> Result<Thought, CortexError> {
-    let v: serde_json::Value =
-        serde_json::from_str(stdout).map_err(|e| CortexError::Parse(e.to_string()))?;
+    let v: serde_json::Value = serde_json::from_str(stdout).map_err(|e| {
+        // Show the start of what came back (a launcher's error text, say).
+        let head: String = stdout
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(160)
+            .collect();
+        CortexError::Parse(format!("{e}; output began: {head:?}"))
+    })?;
     let result = v["result"].as_str().unwrap_or_default();
     if v["is_error"].as_bool().unwrap_or(false) {
         return Err(CortexError::Api(result.to_owned()));
@@ -132,8 +139,9 @@ impl ClaudeCli {
             "-p",
             "--output-format",
             "json",
-            "--tools",
-            "",
+            // One token on purpose: an empty argument (`--tools ""`) is refused
+            // by launchers such as wsl.exe.
+            "--tools=",
             "--no-session-persistence",
             // A wake is a pure text-in, text-out call: nothing else may be
             // loaded into its context. Measured: this took one wake from 34 079

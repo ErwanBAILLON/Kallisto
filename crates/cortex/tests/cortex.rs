@@ -223,7 +223,7 @@ fn the_cli_call_loads_nothing_but_the_persona_and_runs_in_its_own_directory() {
     let c = ClaudeCli::new("claude", "PERSONA").with_workdir("/some/empty/dir");
     let a = c.args();
     for flag in [
-        "--tools",
+        "--tools=",
         "--no-session-persistence",
         "--disable-slash-commands",
         "--strict-mcp-config",
@@ -231,8 +231,10 @@ fn the_cli_call_loads_nothing_but_the_persona_and_runs_in_its_own_directory() {
     ] {
         assert!(a.iter().any(|x| x == flag), "missing {flag}: {a:?}");
     }
-    let i = a.iter().position(|x| x == "--tools").unwrap();
-    assert_eq!(a[i + 1], "", "no tool may be enabled");
+    assert!(
+        a.iter().all(|x| !x.is_empty()),
+        "an empty argument breaks launchers such as wsl.exe: {a:?}"
+    );
     assert_eq!(a.last().unwrap(), "PERSONA");
     assert_eq!(c.workdir(), Some(std::path::Path::new("/some/empty/dir")));
 }
@@ -270,5 +272,16 @@ fn a_launcher_prefix_goes_first_and_leaves_the_rest_intact() {
     assert_eq!(
         ClaudeCli::new("claude", "P").with_prefix(vec![]).args(),
         ClaudeCli::new("claude", "P").args()
+    );
+}
+
+#[test]
+fn an_unreadable_reply_shows_how_it_began() {
+    let e = kallisto_cortex::parse_cli_output("Parametre incorrect.\nCode d'erreur : E_INVALIDARG")
+        .unwrap_err();
+    let text = e.to_string();
+    assert!(
+        text.contains("E_INVALIDARG") && !text.contains('\n'),
+        "{text}"
     );
 }
