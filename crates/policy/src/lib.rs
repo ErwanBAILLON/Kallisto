@@ -2,7 +2,7 @@
 //! cortex can never influence how it decides.
 
 pub mod act;
-pub use act::{clean, ActDeny, ActPolicy, ActState, Action, Blacklist, Focus};
+pub use act::{clean, scrub_secrets, ActDeny, ActPolicy, ActState, Action, Blacklist, Focus};
 
 /// What the engine wants to do; the policy answers allow or deny.
 #[derive(Debug, Clone, PartialEq, Eq)]

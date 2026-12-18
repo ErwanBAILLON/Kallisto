@@ -28,6 +28,14 @@ fn check_day(day: &str) -> io::Result<()> {
     }
 }
 
+/// Tokens spent on a day, and the energy left.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Usage {
+    pub day: String,
+    pub tokens: u64,
+    pub energy: f64,
+}
+
 #[derive(Debug, Clone)]
 pub struct Memory {
     root: PathBuf,
@@ -118,6 +126,42 @@ impl Memory {
         let next = current + 1;
         fs::write(path, serde_json::json!({ "restarts": next }).to_string())?;
         Ok(next)
+    }
+
+    /// What she has spent today, kept across restarts so that restarting her
+    /// never resets the daily cap.
+    pub fn read_usage(&self) -> io::Result<Option<Usage>> {
+        let text = match fs::read_to_string(self.root.join("usage.json")) {
+            Ok(t) => t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let v: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+        Ok(
+            match (
+                v["day"].as_str(),
+                v["tokens"].as_u64(),
+                v["energy"].as_f64(),
+            ) {
+                (Some(day), Some(tokens), Some(energy)) => Some(Usage {
+                    day: day.to_owned(),
+                    tokens,
+                    energy,
+                }),
+                _ => None,
+            },
+        )
+    }
+
+    pub fn write_usage(&self, u: &Usage) -> io::Result<()> {
+        check_day(&u.day)?;
+        let tmp = self.root.join("usage.json.tmp");
+        fs::write(
+            &tmp,
+            serde_json::json!({ "day": u.day, "tokens": u.tokens, "energy": u.energy }).to_string(),
+        )?;
+        fs::rename(tmp, self.root.join("usage.json"))
     }
 
     /// Total size in bytes of every file under the root.

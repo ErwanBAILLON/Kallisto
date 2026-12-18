@@ -1,7 +1,7 @@
 //! Ports: what the engine needs from the outside. Each one has an in-process
 //! implementation (tests, simulations) and an HTTP client (the services).
 
-use kallisto_memory::Memory;
+use kallisto_memory::{Memory, Usage};
 use kallisto_policy::{Action, Context, Policy, Request, SpeechPolicy, Verdict};
 use std::io;
 use std::sync::Mutex;
@@ -17,6 +17,8 @@ pub trait MemoryPort {
     fn bump_restarts(&self) -> io::Result<u64>;
     fn size_bytes(&self) -> io::Result<u64>;
     fn compact(&self, today: &str, keep_days: i64) -> io::Result<usize>;
+    fn read_usage(&self) -> io::Result<Option<Usage>>;
+    fn write_usage(&self, usage: &Usage) -> io::Result<()>;
 }
 
 impl MemoryPort for Memory {
@@ -49,6 +51,12 @@ impl MemoryPort for Memory {
     }
     fn compact(&self, today: &str, keep_days: i64) -> io::Result<usize> {
         Memory::compact(self, today, keep_days)
+    }
+    fn read_usage(&self) -> io::Result<Option<Usage>> {
+        Memory::read_usage(self)
+    }
+    fn write_usage(&self, usage: &Usage) -> io::Result<()> {
+        Memory::write_usage(self, usage)
     }
 }
 

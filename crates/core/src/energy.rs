@@ -109,6 +109,13 @@ impl Energy {
         self.tokens_today += tokens;
     }
 
+    /// Resume after a restart: today's spending and the energy left, so that
+    /// restarting her never resets the daily cap.
+    pub fn resume(&mut self, tokens_today: u64, energy: f64) {
+        self.tokens_today = tokens_today;
+        self.value = energy.clamp(0.0, self.cfg.max);
+    }
+
     /// Rest: give energy back (used after the nightly consolidation).
     pub fn restore(&mut self, units: f64) {
         self.value = (self.value + units).min(self.cfg.max);

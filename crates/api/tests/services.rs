@@ -290,3 +290,28 @@ fn gateway_delivers_to_the_requested_channel_and_reports_failures() {
         vec![("bubble".to_string(), "coucou".to_string())]
     );
 }
+
+#[test]
+fn usage_survives_over_http_and_bad_input_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let srv = serve(
+        "127.0.0.1:0",
+        memory_handler(Memory::open(dir.path()).unwrap()),
+    )
+    .unwrap();
+    let m = HttpMemory::new(&srv.url());
+    assert_eq!(m.read_usage().unwrap(), None);
+    let u = kallisto_memory::Usage {
+        day: "2026-12-18".into(),
+        tokens: 4_683,
+        energy: 87.5,
+    };
+    m.write_usage(&u).unwrap();
+    assert_eq!(m.read_usage().unwrap(), Some(u));
+    let bad = kallisto_memory::Usage {
+        day: "../../x".into(),
+        tokens: 1,
+        energy: 1.0,
+    };
+    assert!(m.write_usage(&bad).is_err());
+}

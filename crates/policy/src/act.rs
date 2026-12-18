@@ -457,3 +457,78 @@ impl ActState {
         Ok(())
     }
 }
+
+const SECRET_MARKERS: &[&str] = &[
+    "password",
+    "passwd",
+    "pwd",
+    "mdp",
+    "passphrase",
+    "token",
+    "secret",
+    "apikey",
+    "api_key",
+    "bearer",
+    "cle",
+    "key",
+    "pin",
+    "code",
+];
+
+fn strip_marker_word(w: &str) -> String {
+    fold(w.trim_matches(|c: char| !c.is_alphanumeric() && c != '_'))
+}
+
+/// Mask what looks like a secret before text is written anywhere (journal,
+/// summaries). The value after "mot de passe", "password", "token", ... is
+/// masked (up to three words later, skipping fillers like "est"), so is the
+/// value in `key=value` when the key is such a word, and so is any long
+/// token-looking word. Over-masking is the right failure.
+pub fn scrub_secrets(text: &str) -> String {
+    const FILLERS: &[&str] = &[
+        "est", "is", "=", ":", "de", "du", "d", "la", "le", "les", "mon", "ma", "the", "my", "a",
+    ];
+    // After a marker word: the next two real words are always masked, and so
+    // is any credential-looking word (digit or symbol) within the next four.
+    let mut window = 0u8;
+    let mut forced = 0u8;
+    let mut out: Vec<String> = Vec::new();
+    for raw in text.split(' ') {
+        let kv_key = raw
+            .split_once(['=', ':'])
+            .filter(|(k, v)| {
+                !v.is_empty() && SECRET_MARKERS.contains(&strip_marker_word(k).as_str())
+            })
+            .map(|(k, _)| k);
+        let f = strip_marker_word(raw);
+        let core = raw.trim_matches(|c: char| !c.is_alphanumeric());
+        let long_token = core.chars().count() >= 24
+            && core
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_=+/".contains(c))
+            && core.chars().any(|c| c.is_ascii_digit())
+            && core.chars().any(|c| c.is_ascii_alphabetic());
+        let credential_like =
+            core.chars().any(|c| c.is_ascii_digit()) || raw.chars().any(|c| "!@#$%^&*".contains(c));
+        if let Some(k) = kv_key {
+            out.push(format!("{k}=[masque]"));
+        } else if SECRET_MARKERS.contains(&f.as_str()) || f == "passe" {
+            out.push(raw.to_owned());
+            window = 4;
+            forced = 2;
+        } else if window > 0 && FILLERS.contains(&f.as_str()) {
+            out.push(raw.to_owned());
+        } else if window > 0 && !core.is_empty() && (forced > 0 || credential_like) {
+            out.push("[masque]".to_owned());
+            forced = forced.saturating_sub(1);
+            window -= 1;
+        } else if long_token {
+            out.push("[masque]".to_owned());
+        } else {
+            out.push(raw.to_owned());
+            window = window.saturating_sub(1);
+            forced = forced.min(window);
+        }
+    }
+    out.join(" ")
+}

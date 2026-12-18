@@ -19,7 +19,7 @@ impl Default for SchedulerConfig {
         Self {
             threshold: 0.9,
             refractory_secs: 3600,
-            est_tokens: 4000,
+            est_tokens: 5_500,
         }
     }
 }

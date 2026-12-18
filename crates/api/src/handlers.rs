@@ -145,6 +145,24 @@ pub fn memory_handler(mem: Memory) -> impl Fn(Req) -> Reply + Send + Sync + 'sta
                         json!({ "compacted": mem.compact(field(&v, "today")?, keep).map_err(io)? }),
                     ))
                 }
+                ("GET", "/v1/usage") => Ok(Reply::json(match mem.read_usage().map_err(io)? {
+                    Some(u) => json!({ "day": u.day, "tokens": u.tokens, "energy": u.energy }),
+                    None => json!({}),
+                })),
+                ("POST", "/v1/usage") => {
+                    let v = req.json()?;
+                    let usage = kallisto_memory::Usage {
+                        day: field(&v, "day")?.to_owned(),
+                        tokens: v["tokens"]
+                            .as_u64()
+                            .ok_or_else(|| Reply::error(400, "missing integer 'tokens'"))?,
+                        energy: v["energy"]
+                            .as_f64()
+                            .ok_or_else(|| Reply::error(400, "missing number 'energy'"))?,
+                    };
+                    mem.write_usage(&usage).map_err(io)?;
+                    Ok(Reply::empty())
+                }
                 _ => Err(Reply::not_found()),
             }
         })())

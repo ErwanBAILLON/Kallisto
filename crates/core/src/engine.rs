@@ -5,7 +5,8 @@ use crate::event::Event;
 use crate::ports::{HandsPort, MemoryPort, PolicyPort};
 use crate::scheduler::{Decision, Scheduler, SchedulerConfig};
 use kallisto_cortex::{ActSpec, Cortex, Intention};
-use kallisto_policy::{Action, Blacklist, Context, Focus, Request, Verdict};
+use kallisto_memory::Usage;
+use kallisto_policy::{scrub_secrets, Action, Blacklist, Context, Focus, Request, Verdict};
 use std::io;
 
 #[derive(Debug, Clone)]
@@ -93,10 +94,17 @@ pub struct Engine<C: Cortex, M: MemoryPort, P: PolicyPort> {
 impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
     pub fn new(cortex: C, memory: M, policy: P, cfg: Config, now: i64) -> io::Result<Self> {
         let restarts = memory.bump_restarts()?;
+        let mut energy = Energy::new(cfg.energy, now);
+        // Pick up today's spending where the last run left it.
+        if let Ok(Some(u)) = memory.read_usage() {
+            if u.day == day_string(now) {
+                energy.resume(u.tokens, u.energy);
+            }
+        }
         Ok(Self {
             cortex,
             memory,
-            energy: Energy::new(cfg.energy, now),
+            energy,
             drives: Drives::new(now),
             scheduler: Scheduler::new(cfg.scheduler),
             policy,
@@ -167,10 +175,23 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
         &self.memory
     }
 
+    fn save_usage(&self, now: i64) {
+        let u = Usage {
+            day: day_string(now),
+            tokens: self.energy.tokens_today(),
+            energy: self.energy.value(),
+        };
+        if let Err(e) = self.memory.write_usage(&u) {
+            eprintln!("kallisto: could not save the usage: {e}");
+        }
+    }
+
     fn log(&self, now: i64, line: &str) {
+        // Nothing that looks like a secret is ever written down.
+        let line = scrub_secrets(line);
         if let Err(e) = self
             .memory
-            .append_journal(&day_string(now), &time_string(now), line)
+            .append_journal(&day_string(now), &time_string(now), &line)
         {
             eprintln!("kallisto: journal write failed: {e}");
         }
@@ -239,6 +260,7 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
         };
         self.energy.spend(thought.tokens_used);
         self.scheduler.observe_tokens(thought.tokens_used);
+        self.save_usage(now);
         self.log(
             now,
             &format!("reveil ({}), pulsion {}", event.describe(), dominant.name()),
@@ -347,6 +369,7 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
         };
         self.energy.spend(thought.tokens_used);
         self.scheduler.observe_tokens(thought.tokens_used);
+        self.save_usage(now);
         let mut kept = 0;
         for intention in thought.intentions {
             let res = match intention {
@@ -361,6 +384,7 @@ impl<C: Cortex, M: MemoryPort, P: PolicyPort> Engine<C, M, P> {
             }
         }
         self.energy.restore(40.0);
+        self.save_usage(now);
         if let Err(e) = self.memory.compact(&day_string(now), 30) {
             eprintln!("kallisto: compaction failed: {e}");
         }

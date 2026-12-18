@@ -113,6 +113,30 @@ impl MemoryPort for HttpMemory {
         )?;
         Ok(v["compacted"].as_u64().unwrap_or(0) as usize)
     }
+    fn read_usage(&self) -> io::Result<Option<kallisto_memory::Usage>> {
+        let v = self.0.get("/v1/usage").map_err(io_err)?;
+        Ok(
+            match (
+                v["day"].as_str(),
+                v["tokens"].as_u64(),
+                v["energy"].as_f64(),
+            ) {
+                (Some(day), Some(tokens), Some(energy)) => Some(kallisto_memory::Usage {
+                    day: day.to_owned(),
+                    tokens,
+                    energy,
+                }),
+                _ => None,
+            },
+        )
+    }
+    fn write_usage(&self, u: &kallisto_memory::Usage) -> io::Result<()> {
+        self.send(
+            "/v1/usage",
+            json!({ "day": u.day, "tokens": u.tokens, "energy": u.energy }),
+        )
+        .map(|_| ())
+    }
 }
 
 // ---------- policy ----------
