@@ -51,6 +51,16 @@ jobs:
           set -euo pipefail
           flags=""
           case "$GITHUB_REF_NAME" in *-*) flags="--prerelease";; esac
-          gh release create "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" $flags \
-            --title "Kallisto $GITHUB_REF_NAME" \
-            --notes "Windows x64 build. Read docs/WINDOWS.md inside the archive first: acting is off by default, the real model, Telegram and the sprite are not yet validated on a real desktop (docs/STATUS.md). Verify with the .sha256 file."
+          notes="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ ! -f "$notes" ]; then
+            printf '# Kallisto %s\n\nNo release notes file for this tag (docs/releases/%s.md). See CHANGELOG.md and docs/STATUS.md.\n' "$GITHUB_REF_NAME" "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+            notes="$RUNNER_TEMP/notes.md"
+          fi
+          # Idempotent: re-running a tag updates the release instead of failing.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file "$notes" --title "Kallisto $GITHUB_REF_NAME"
+            gh release upload "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$ASSET" "$ASSET.sha256" $flags \
+              --title "Kallisto $GITHUB_REF_NAME" --notes-file "$notes"
+          fi

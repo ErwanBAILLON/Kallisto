@@ -1,5 +1,12 @@
 # Changelog
 
+Per-version release notes (used as the GitHub release body): [`docs/releases/`](docs/releases/).
+
+## 0.2.0-rc.3
+
+- Release notes per version, wired into the release workflow (idempotent re-runs).
+- Windows release archive and `start`/`stop`/`hands-off`/`autostart` scripts (from rc.2).
+
 ## 0.2.0-rc.1
 
 She knows where she is, and she can act (off by default).
