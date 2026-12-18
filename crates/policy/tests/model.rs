@@ -23,6 +23,7 @@ fn reference(day_state: &mut (i64, u32), req: &Request, ctx: &Context) -> Verdic
     }
     match req {
         Request::Note | Request::Say { spontaneous: false } => Verdict::Allow,
+        Request::Act { .. } => unreachable!("the speech model never generates acts"),
         Request::Say { spontaneous: true } => {
             let quiet = ctx.hour_local >= 23 || ctx.hour_local < 8;
             if quiet {

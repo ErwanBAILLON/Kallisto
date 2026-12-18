@@ -1,6 +1,9 @@
 //! Compiled red zones. This crate depends on nothing but `std`, so the
 //! cortex can never influence how it decides.
 
+pub mod act;
+pub use act::{ActDeny, ActPolicy, ActState, Action, Blacklist, Focus};
+
 /// What the engine wants to do; the policy answers allow or deny.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
@@ -8,6 +11,14 @@ pub enum Request {
     Say { spontaneous: bool },
     /// Write a note in the journal.
     Note,
+    /// Touch the desktop. `focus` is the window that has the keyboard focus
+    /// as the sensor last saw it (`None` when unknown); `at` is local epoch
+    /// seconds.
+    Act {
+        action: Action,
+        focus: Option<Focus>,
+        at: i64,
+    },
 }
 
 /// Facts about the moment of the request, supplied by the engine.
@@ -28,6 +39,8 @@ pub enum DenyReason {
     DailyLimit,
     /// The policy could not be reached: everything is denied (fail closed).
     Unavailable,
+    /// Acting on the desktop is refused, with the precise reason.
+    Act(ActDeny),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +70,8 @@ impl Default for SpeechPolicy {
 #[derive(Debug)]
 pub struct Policy {
     cfg: SpeechPolicy,
+    acts: ActPolicy,
+    act_state: ActState,
     day: i64,
     spontaneous_today: u32,
 }
@@ -65,9 +80,21 @@ impl Policy {
     pub fn new(cfg: SpeechPolicy) -> Self {
         Self {
             cfg,
+            acts: ActPolicy::default(),
+            act_state: ActState::default(),
             day: i64::MIN,
             spontaneous_today: 0,
         }
+    }
+
+    /// Replace the rules for acting on the desktop (disabled by default).
+    pub fn with_acts(mut self, acts: ActPolicy) -> Self {
+        self.acts = acts;
+        self
+    }
+
+    pub fn blacklist(&self) -> &Blacklist {
+        &self.acts.blacklist
     }
 
     /// Decide on a request. An allowed spontaneous `Say` counts toward the
@@ -79,6 +106,15 @@ impl Policy {
         }
         match req {
             Request::Note | Request::Say { spontaneous: false } => Verdict::Allow,
+            Request::Act { action, focus, at } => {
+                match self
+                    .act_state
+                    .check(&self.acts, action, focus.as_ref(), *at, ctx.user_busy)
+                {
+                    Ok(()) => Verdict::Allow,
+                    Err(d) => Verdict::Deny(DenyReason::Act(d)),
+                }
+            }
             Request::Say { spontaneous: true } => {
                 if self.in_quiet_hours(ctx.hour_local) {
                     return Verdict::Deny(DenyReason::QuietHours);
