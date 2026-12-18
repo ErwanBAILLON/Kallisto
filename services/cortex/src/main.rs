@@ -1,6 +1,6 @@
 //! kallisto-cortex: the model behind `POST /v1/think`. Swap the command
 //! (or this whole service) to move to a local GPU model.
-use kallisto_api::config::env_or;
+use kallisto_api::config::{env_or, home_dir};
 use kallisto_api::handlers::cortex_handler;
 use kallisto_api::server::serve;
 use kallisto_core::card::PERSONA;
@@ -33,7 +33,14 @@ fn main() {
         }
         "claude" => {
             let cmd = env_or("KALLISTO_CLAUDE_CMD", "claude");
-            serve(&bind, cortex_handler(ClaudeCli::new(cmd, PERSONA)))
+            // An empty directory of her own: the CLI would otherwise load the
+            // CLAUDE.md files of whatever directory it was started from.
+            let cwd = home_dir().join("cortex-cwd");
+            std::fs::create_dir_all(&cwd).expect("cortex: cannot create its working directory");
+            serve(
+                &bind,
+                cortex_handler(ClaudeCli::new(cmd, PERSONA).with_workdir(cwd)),
+            )
         }
         other => {
             eprintln!("kallisto-cortex: unknown backend '{other}' (claude or openai)");

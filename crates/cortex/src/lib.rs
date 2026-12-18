@@ -121,6 +121,7 @@ pub fn parse_cli_output(stdout: &str) -> Result<Thought, CortexError> {
 pub struct ClaudeCli {
     command: String,
     args: Vec<String>,
+    workdir: Option<std::path::PathBuf>,
 }
 
 impl ClaudeCli {
@@ -134,6 +135,12 @@ impl ClaudeCli {
             "--tools",
             "",
             "--no-session-persistence",
+            // A wake is a pure text-in, text-out call: nothing else may be
+            // loaded into its context. Measured: this took one wake from 34 079
+            // tokens (skills, slash commands, MCP servers, project memory) to 3 681.
+            "--disable-slash-commands",
+            "--strict-mcp-config",
+            "--exclude-dynamic-system-prompt-sections",
             "--system-prompt",
             system_prompt,
         ]
@@ -142,14 +149,35 @@ impl ClaudeCli {
         Self {
             command: command.into(),
             args,
+            workdir: None,
         }
+    }
+
+    /// Run the CLI from this directory. Use an empty one: the CLI loads the
+    /// `CLAUDE.md` files and memory of the directory it runs in, and of its
+    /// parents, into every call (and every call is billed).
+    pub fn with_workdir(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
+        self.workdir = Some(dir.into());
+        self
+    }
+
+    pub fn args(&self) -> &[String] {
+        &self.args
+    }
+
+    pub fn workdir(&self) -> Option<&std::path::Path> {
+        self.workdir.as_deref()
     }
 }
 
 impl Cortex for ClaudeCli {
     fn think(&self, card: &str) -> Result<Thought, CortexError> {
-        let mut child = Command::new(&self.command)
-            .args(&self.args)
+        let mut cmd = Command::new(&self.command);
+        cmd.args(&self.args);
+        if let Some(dir) = &self.workdir {
+            cmd.current_dir(dir);
+        }
+        let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

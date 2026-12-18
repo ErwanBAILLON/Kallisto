@@ -216,3 +216,45 @@ mod openai {
         assert!(!err.to_string().contains("sk-secret-999"), "{err}");
     }
 }
+
+#[test]
+fn the_cli_call_loads_nothing_but_the_persona_and_runs_in_its_own_directory() {
+    use kallisto_cortex::ClaudeCli;
+    let c = ClaudeCli::new("claude", "PERSONA").with_workdir("/some/empty/dir");
+    let a = c.args();
+    for flag in [
+        "--tools",
+        "--no-session-persistence",
+        "--disable-slash-commands",
+        "--strict-mcp-config",
+        "--exclude-dynamic-system-prompt-sections",
+    ] {
+        assert!(a.iter().any(|x| x == flag), "missing {flag}: {a:?}");
+    }
+    let i = a.iter().position(|x| x == "--tools").unwrap();
+    assert_eq!(a[i + 1], "", "no tool may be enabled");
+    assert_eq!(a.last().unwrap(), "PERSONA");
+    assert_eq!(c.workdir(), Some(std::path::Path::new("/some/empty/dir")));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_cli_really_runs_in_the_directory_it_was_given() {
+    // A stand-in command that prints where it was started, in the CLI's envelope.
+    use kallisto_cortex::{ClaudeCli, Cortex};
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("pwd-claude.sh");
+    std::fs::write(&script, "#!/bin/sh\ncat >/dev/null\nd=$(pwd)\nprintf '{\"is_error\":false,\"result\":\"{\\\\\"intentions\\\\\":[{\\\\\"type\\\\\":\\\\\"note\\\\\",\\\\\"text\\\\\":\\\\\"%s\\\\\"}]}\",\"usage\":{}}' \"$d\"\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let wd = tempfile::tempdir().unwrap();
+    let c = ClaudeCli::new(script.to_str().unwrap(), "P").with_workdir(wd.path());
+    let t = c.think("card").unwrap();
+    let want = std::fs::canonicalize(wd.path()).unwrap();
+    match &t.intentions[0] {
+        kallisto_cortex::Intention::Note { text } => {
+            assert_eq!(std::fs::canonicalize(text).unwrap(), want)
+        }
+        other => panic!("{other:?}"),
+    }
+}
