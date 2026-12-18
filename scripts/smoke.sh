@@ -30,11 +30,6 @@ echo "event -> $(curl -sf "${AUTH[@]}" -X POST http://127.0.0.1:7100/v1/events -
 echo "status -> $(curl -sf "${AUTH[@]}" http://127.0.0.1:7100/v1/status)"
 grep -rh "dit: Je suis la." "$KALLISTO_HOME/journal" > /dev/null && echo "journal OK"
 # --- acting: allowed in a harmless window, refused in a private one ---
-export KALLISTO_FAKE_ACT=1
-kill "${pids[2]}" 2>/dev/null || true; sleep 0.5   # restart only the cortex we started, with a model that acts
-"$T/kallisto-cortex$EXE" > "$KALLISTO_HOME/cortex2.log" 2>&1 &
-pids+=($!)
-for i in $(seq 1 40); do curl -sf "${AUTH[@]}" http://127.0.0.1:7103/healthz > /dev/null && break || sleep 0.25; done
 curl -sf "${AUTH[@]}" -X POST http://127.0.0.1:7100/v1/presence -d '{"present":true,"busy":false,"focus":{"app":"notepad.exe","title":"notes.txt - Notepad"}}' > /dev/null
 curl -sf "${AUTH[@]}" -X POST http://127.0.0.1:7100/v1/events -d '{"kind":"user_message","text":"ecris"}' > /dev/null
 grep -q "dry run): tape 5 caractere" "$KALLISTO_HOME/hands.log" && echo "act in notepad -> performed (dry run)" || { echo "ACT NOT PERFORMED"; exit 1; }
@@ -44,7 +39,7 @@ curl -sf "${AUTH[@]}" -X POST http://127.0.0.1:7100/v1/events -d '{"kind":"user_
 grep -rh "refus d'agir" "$KALLISTO_HOME/journal" > /dev/null && echo "refusal journaled OK"
 touch "$KALLISTO_HOME/KILL"
 curl -sf "${AUTH[@]}" -X POST http://127.0.0.1:7100/v1/presence -d '{"present":true,"busy":false,"focus":{"app":"notepad.exe","title":"notes.txt - Notepad"}}' > /dev/null
-curl -sf "${AUTH[@]}" -X POST http://127.0.0.1:7100/v1/events -d '{"kind":"user_message","text":"encore"}' > /dev/null
+curl -sf "${AUTH[@]}" -X POST http://127.0.0.1:7100/v1/events -d '{"kind":"user_message","text":"ecris a nouveau"}' > /dev/null
 [ "$(grep -c 'dry run): tape' "$KALLISTO_HOME/hands.log")" = 1 ] && echo "kill file -> hands stay still" || { echo "KILL FILE IGNORED"; exit 1; }
 rm -f "$KALLISTO_HOME/KILL"
 echo "no-token request -> HTTP $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7100/v1/status) (401 expected)"
