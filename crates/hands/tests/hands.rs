@@ -127,3 +127,119 @@ fn chords_parse_to_virtual_keys_and_nonsense_does_not() {
         assert_eq!(parse_chord(bad), None, "{bad:?}");
     }
 }
+
+use kallisto_hands::Desktop;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// A desktop whose focus changes while an action is running.
+struct Shifty {
+    polls: AtomicU32,
+    switch_after: u32,
+    steps_done: AtomicU32,
+    to: (&'static str, &'static str),
+}
+impl Desktop for Shifty {
+    fn focus(&self) -> Option<Focus> {
+        let n = self.polls.fetch_add(1, Ordering::SeqCst);
+        if n < self.switch_after {
+            focus("notepad.exe", "n")
+        } else {
+            focus(self.to.0, self.to.1)
+        }
+    }
+    fn app_at(&self, _x: i32, _y: i32) -> Option<String> {
+        Some("notepad.exe".into())
+    }
+    fn perform(&self, _a: &Action, cancelled: &dyn Fn() -> bool) -> Result<(), String> {
+        for _ in 0..50 {
+            if cancelled() {
+                return Err("cancelled".into());
+            }
+            self.steps_done.fetch_add(1, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+}
+
+fn shifty(
+    to: (&'static str, &'static str),
+) -> (tempfile::TempDir, Arc<Shifty>, Hands<Arc<Shifty>>) {
+    let dir = tempfile::tempdir().unwrap();
+    let desk = Arc::new(Shifty {
+        polls: AtomicU32::new(0),
+        switch_after: 5,
+        steps_done: AtomicU32::new(0),
+        to,
+    });
+    let h = Hands::new(
+        desk.clone(),
+        ActPolicy {
+            enabled: true,
+            ..ActPolicy::default()
+        },
+        dir.path().join("KILL"),
+    );
+    (dir, desk, h)
+}
+
+#[test]
+fn an_action_stops_when_the_user_switches_to_another_program_mid_way() {
+    let (_d, desk, h) = shifty(("chrome.exe", "Wikipedia"));
+    assert!(matches!(
+        h.act(&typ("long text"), NOON),
+        Err(HandsError::Failed(_))
+    ));
+    assert!(desk.steps_done.load(Ordering::SeqCst) < 10, "stopped early");
+}
+
+#[test]
+fn an_action_stops_when_the_same_program_turns_private() {
+    let (_d, desk, h) = shifty(("notepad.exe", "Mot de passe - Notepad"));
+    assert!(h.act(&typ("long text"), NOON).is_err());
+    assert!(desk.steps_done.load(Ordering::SeqCst) < 10);
+}
+
+#[test]
+fn a_title_that_merely_changes_does_not_interrupt_typing() {
+    // Notepad prefixes the title with * after the first keystroke.
+    let (_d, desk, h) = shifty(("notepad.exe", "*notes.txt - Notepad"));
+    assert!(h.act(&typ("long text"), NOON).is_ok());
+    assert_eq!(desk.steps_done.load(Ordering::SeqCst), 50);
+}
+
+#[test]
+fn clicks_must_land_in_the_program_that_was_checked() {
+    let (_d, desk, h) = rig(focus("notepad.exe", "n"), true);
+    let click = Action::Click { x: 50, y: 60 };
+    assert!(h.act(&click, NOON).is_ok());
+    // The point is over the bank's window, or over nothing: refused.
+    *desk.click_lands_in.lock().unwrap() = Some(Some("chrome.exe".into()));
+    assert_eq!(
+        h.act(&click, NOON + 1),
+        Err(HandsError::Refused(ActDeny::ClickOutside))
+    );
+    *desk.click_lands_in.lock().unwrap() = Some(None);
+    assert_eq!(
+        h.act(&click, NOON + 2),
+        Err(HandsError::Refused(ActDeny::ClickOutside))
+    );
+    assert_eq!(desk.done.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn only_one_physical_action_runs_at_a_time_and_each_is_checked_on_its_own_turn() {
+    // Two threads: the second must see the focus as it is when its own turn comes.
+    let (_d, desk, h) = rig(focus("notepad.exe", "n"), true);
+    let h = Arc::new(h);
+    let a = {
+        let h = h.clone();
+        std::thread::spawn(move || h.act(&typ("a"), NOON))
+    };
+    let b = {
+        let h = h.clone();
+        std::thread::spawn(move || h.act(&typ("b"), NOON))
+    };
+    a.join().unwrap().unwrap();
+    b.join().unwrap().unwrap();
+    assert_eq!(desk.done.lock().unwrap().len(), 2);
+}

@@ -69,6 +69,9 @@ struct Slow {
     steps: AtomicU32,
 }
 impl Desktop for Slow {
+    fn app_at(&self, _x: i32, _y: i32) -> Option<String> {
+        Some("notepad.exe".into())
+    }
     fn focus(&self) -> Option<Focus> {
         focus("notepad.exe", "n")
     }

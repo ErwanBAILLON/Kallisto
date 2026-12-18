@@ -207,6 +207,10 @@ pub struct ActPolicy {
     pub max_per_minute: u32,
     pub max_per_day: u32,
     pub max_text_chars: usize,
+    /// She only ever acts in these executables (file names, case and accents
+    /// ignored). A list of what is allowed, because a list of what is
+    /// forbidden always misses a program that can run commands.
+    pub allowed_apps: Vec<String>,
     pub quiet_start_hour: u32,
     pub quiet_end_hour: u32,
     pub blacklist: Blacklist,
@@ -219,6 +223,7 @@ impl Default for ActPolicy {
             max_per_minute: 20,
             max_per_day: 400,
             max_text_chars: 200,
+            allowed_apps: vec!["notepad.exe".to_owned()],
             quiet_start_hour: 23,
             quiet_end_hour: 8,
             blacklist: Blacklist::default(),
@@ -226,8 +231,19 @@ impl Default for ActPolicy {
     }
 }
 
+impl ActPolicy {
+    pub fn app_allowed(&self, app: &str) -> bool {
+        let app = fold(app);
+        self.allowed_apps.iter().any(|a| fold(a) == app)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActDeny {
+    /// The focused program is not on the allowlist.
+    AppNotAllowed,
+    /// A click would land outside the window that was checked (hands only).
+    ClickOutside,
     Disabled,
     QuietHours,
     UserBusy,
@@ -269,6 +285,14 @@ const FORBIDDEN_COMBOS: &[&str] = &[
     "ctrl+shift+del",
     "ctrl+alt+t",
     "ctrl+alt+del",
+    // focus an address bar or open a launcher: typed text would become a command
+    "alt+d",
+    "f4",
+    "f6",
+    "ctrl+e",
+    "alt+space",
+    "ctrl+o",
+    "ctrl+shift+o",
 ];
 
 fn plain_key(k: &str) -> bool {
@@ -411,6 +435,9 @@ impl ActState {
         let focus = focus.ok_or(ActDeny::NoFocus)?;
         if cfg.blacklist.hits(focus) {
             return Err(ActDeny::Blacklisted);
+        }
+        if !cfg.app_allowed(&focus.app) {
+            return Err(ActDeny::AppNotAllowed);
         }
         if action_is_unsafe(action, cfg.max_text_chars) {
             return Err(ActDeny::UnsafeAction);

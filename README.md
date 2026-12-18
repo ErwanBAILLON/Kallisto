@@ -39,7 +39,8 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - The policy is **compiled code, not a prompt**, in a separate process. If it is down she says nothing.
 - Every service requires a per-run secret token and refuses browser traffic (see [SECURITY.md](SECURITY.md)).
 - Only your Telegram chat can talk to her or stop her (`/stop`, `/resume`, `/status`).
-- **Acting is off by default** (`KALLISTO_ACT=on` to enable). Even then: never blind, never in a private window
+- **Acting is off by default** (`KALLISTO_ACT=on` to enable), and only in programs you list
+  (`KALLISTO_ACT_APPS`, default `notepad.exe`). Even then: never blind, never in a private window
   (password managers, banks, crypto, terminals, private browsing, your own additions via `KALLISTO_BLACKLIST`),
   never while you type, never at night, 20 actions a minute and 400 a day at most, allowlisted key chords only,
   no text that looks like a secret, no Enter inside typed text. `/stop` on Telegram or a file named `KILL` in
@@ -50,7 +51,7 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Build and test
 
 ```bash
-cargo test --workspace          # 116 tests, ~5 s
+cargo test --workspace          # 123 tests, ~5 s
 cargo clippy --workspace --all-targets -- -D warnings
 (cd crates/body/ui && node --test)
 bash scripts/smoke.sh           # real processes, fake model, no tokens spent

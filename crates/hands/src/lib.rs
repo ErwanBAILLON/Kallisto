@@ -17,6 +17,9 @@ pub trait Desktop: Send + Sync {
     /// `cancelled` turns true when the kill switch is thrown: long actions
     /// (typing) must poll it between steps and stop.
     fn perform(&self, action: &Action, cancelled: &dyn Fn() -> bool) -> Result<(), String>;
+    /// The program that owns the window under the point (x, y), if any.
+    /// Used to make sure a click lands in the window that was checked.
+    fn app_at(&self, x: i32, y: i32) -> Option<String>;
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -76,21 +79,45 @@ impl<D: Desktop> Hands<D> {
         if self.is_killed() {
             return Err(HandsError::Killed);
         }
+        // One physical action at a time, and the checks happen *after* taking
+        // the turn, so the window judged is the one the action will hit.
+        let _one_at_a_time = self.exec.lock().unwrap_or_else(|e| e.into_inner());
+        if self.is_killed() {
+            return Err(HandsError::Killed);
+        }
         let focus = self.desktop.focus();
         self.state
             .lock()
             .unwrap()
             .check(&self.cfg, action, focus.as_ref(), at, false)
             .map_err(HandsError::Refused)?;
-        // Re-check the switch after the slow part: a kill that arrived while we
-        // were deciding still wins.
-        if self.is_killed() {
-            return Err(HandsError::Killed);
+        let checked = focus.expect("a focus is required by the check above");
+        if let Action::Click { x, y } = action {
+            // The click must land in the program that was checked.
+            let target = self.desktop.app_at(*x, *y);
+            let inside = target
+                .as_deref()
+                .is_some_and(|t| t.eq_ignore_ascii_case(&checked.app));
+            if !inside {
+                return Err(HandsError::Refused(ActDeny::ClickOutside));
+            }
         }
-        let _one_at_a_time = self.exec.lock().unwrap_or_else(|e| e.into_inner());
+        // While it runs, the action is cancelled the moment she is killed or the
+        // user moves to another program (or the same one turns private).
+        let still_ok = || {
+            if self.is_killed() {
+                return false;
+            }
+            match self.desktop.focus() {
+                Some(now) => {
+                    now.app.eq_ignore_ascii_case(&checked.app) && !self.cfg.blacklist.hits(&now)
+                }
+                None => false,
+            }
+        };
         let res = self
             .desktop
-            .perform(action, &|| self.is_killed())
+            .perform(action, &|| !still_ok())
             .map_err(HandsError::Failed);
         if res.is_ok() && self.is_killed() {
             return Err(HandsError::Killed);
@@ -104,6 +131,8 @@ impl<D: Desktop> Hands<D> {
 pub struct DryRun {
     pub focus: Mutex<Option<Focus>>,
     pub done: Mutex<Vec<Action>>,
+    /// Which program a click lands in. `None` (default) means "the focused one".
+    pub click_lands_in: Mutex<Option<Option<String>>>,
 }
 
 impl DryRun {
@@ -111,11 +140,18 @@ impl DryRun {
         Self {
             focus: Mutex::new(focus),
             done: Mutex::new(vec![]),
+            click_lands_in: Mutex::new(None),
         }
     }
 }
 
 impl Desktop for DryRun {
+    fn app_at(&self, _x: i32, _y: i32) -> Option<String> {
+        match self.click_lands_in.lock().unwrap().clone() {
+            Some(over) => over,
+            None => self.focus().map(|f| f.app),
+        }
+    }
     fn focus(&self) -> Option<Focus> {
         self.focus.lock().unwrap().clone()
     }
@@ -127,6 +163,9 @@ impl Desktop for DryRun {
 }
 
 impl<T: Desktop + Sync> Desktop for std::sync::Arc<T> {
+    fn app_at(&self, x: i32, y: i32) -> Option<String> {
+        (**self).app_at(x, y)
+    }
     fn focus(&self) -> Option<Focus> {
         (**self).focus()
     }

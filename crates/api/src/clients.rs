@@ -190,6 +190,8 @@ pub fn verdict_to_json(v: &Verdict) -> Value {
 
 fn act_reason_name(d: ActDeny) -> &'static str {
     match d {
+        ActDeny::AppNotAllowed => "act_app_not_allowed",
+        ActDeny::ClickOutside => "act_click_outside",
         ActDeny::Disabled => "act_disabled",
         ActDeny::QuietHours => "act_quiet_hours",
         ActDeny::UserBusy => "act_user_busy",
@@ -203,6 +205,8 @@ fn act_reason_name(d: ActDeny) -> &'static str {
 
 fn act_reason_from(name: &str) -> Option<ActDeny> {
     Some(match name {
+        "act_app_not_allowed" => ActDeny::AppNotAllowed,
+        "act_click_outside" => ActDeny::ClickOutside,
         "act_disabled" => ActDeny::Disabled,
         "act_quiet_hours" => ActDeny::QuietHours,
         "act_user_busy" => ActDeny::UserBusy,

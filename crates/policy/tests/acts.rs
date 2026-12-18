@@ -348,3 +348,85 @@ fn what_other_programs_tell_her_cannot_forge_lines_of_her_card() {
         10
     );
 }
+
+#[test]
+fn she_only_acts_in_programs_on_the_allowlist() {
+    // Default: Notepad only. Explorer (address bar -> commands) and an editor are not on it.
+    for (app, title) in [
+        ("explorer.exe", "Documents"),
+        ("code.exe", "main.rs"),
+        ("chrome.exe", "Wikipedia"),
+        ("EXPLORER.EXE", "x"),
+    ] {
+        let f = Some(Focus {
+            app: app.into(),
+            title: title.into(),
+        });
+        assert_eq!(
+            denied(on().check(&act(typ("x"), f, NOON), &ctx(false))),
+            Some(ActDeny::AppNotAllowed),
+            "{app}"
+        );
+    }
+    let f = Some(Focus {
+        app: "NOTEPAD.EXE".into(),
+        title: "x".into(),
+    });
+    assert_eq!(
+        on().check(&act(typ("x"), f, NOON), &ctx(false)),
+        Verdict::Allow
+    );
+    // The user can extend it; the blacklist still wins over the allowlist.
+    let acts = ActPolicy {
+        enabled: true,
+        allowed_apps: vec!["code.exe".into(), "keepassxc.exe".into()],
+        ..ActPolicy::default()
+    };
+    let mut p = Policy::new(SpeechPolicy::default()).with_acts(acts);
+    let code = Some(Focus {
+        app: "code.exe".into(),
+        title: "main.rs".into(),
+    });
+    assert_eq!(
+        p.check(&act(typ("x"), code, NOON), &ctx(false)),
+        Verdict::Allow
+    );
+    let kp = Some(Focus {
+        app: "keepassxc.exe".into(),
+        title: "db".into(),
+    });
+    assert_eq!(
+        denied(p.check(&act(typ("x"), kp, NOON), &ctx(false))),
+        Some(ActDeny::Blacklisted)
+    );
+    // An empty allowlist means she never acts anywhere.
+    let none = ActPolicy {
+        enabled: true,
+        allowed_apps: vec![],
+        ..ActPolicy::default()
+    };
+    let mut p = Policy::new(SpeechPolicy::default()).with_acts(none);
+    assert_eq!(
+        denied(p.check(&act(typ("x"), notepad(), NOON), &ctx(false))),
+        Some(ActDeny::AppNotAllowed)
+    );
+}
+
+#[test]
+fn chords_that_focus_an_address_bar_or_a_launcher_are_refused() {
+    for c in [
+        "alt+d",
+        "f4",
+        "f6",
+        "ctrl+e",
+        "alt+space",
+        "ctrl+o",
+        "Alt + D",
+    ] {
+        let v = on().check(
+            &act(Action::Key { combo: c.into() }, notepad(), NOON),
+            &ctx(false),
+        );
+        assert_eq!(denied(v), Some(ActDeny::UnsafeAction), "{c}");
+    }
+}

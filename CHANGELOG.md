@@ -14,7 +14,11 @@ She knows where she is, and she can act (off by default).
 - Kill switch: pause cuts the hands; `KILL` file; interrupts a running action.
 - Fixes from the automated review: Windows key under any name, Enter inside typed text, terminals,
   hostile window titles.
-- Tests: 116 Rust; ten-day random acting run checked by an independent oracle; mutation checks (20 deliberate
+- Second review round: acting only in an allowlist of programs (default Notepad), address-bar chords refused,
+  focus re-read after taking the turn and watched during the action, clicks bound to the checked program.
+- Windows CI smoke test now uses a native fake model (`tools/fake-claude`) instead of a shell script, so it
+  really exercises the stack on Windows.
+- Tests: 123 Rust; ten-day random acting run checked by an independent oracle; mutation checks (20 deliberate
   regressions, all caught); smoke test covers allowed, refused and killed actions.
 - Not done: seeing pixels (needs a vision-capable model), the local GPU model.
 

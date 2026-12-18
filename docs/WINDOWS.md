@@ -92,16 +92,21 @@ Acting is off. Do the 24 h run of section 6 first. Then:
    Restart `kallisto.exe`. Ask her in Telegram to write something in Notepad. In `kallisto-hands`'s output you
    should see `dry run: tape N caractere(s)`, and in her journal `agit: ...`. Check that the sensor reports the
    active window: the sprite's journal lines mention `Ecran` only through her answers, so ask "quelle fenetre est active ?".
-2. Add your own private words, comma separated (accents and case are ignored):
+2. Choose where she may act (default: Notepad only). Names are executable file names:
+   ```powershell
+   [Environment]::SetEnvironmentVariable('KALLISTO_ACT_APPS', 'notepad.exe,code.exe', 'User')
+   ```
+   Do not add file managers, browsers or terminals: their address bars and prompts turn typed text into commands.
+3. Add your own private words, comma separated (accents and case are ignored):
    ```powershell
    [Environment]::SetEnvironmentVariable('KALLISTO_BLACKLIST', 'mon-client,compta,tableau-de-bord', 'User')
    ```
-3. Practise the kill switch **before** going live: `/stop` in Telegram, or create an empty file `%USERPROFILE%\.kallisto\KILL`.
-4. Live, with Notepad open and nothing important running:
+4. Practise the kill switch **before** going live: `/stop` in Telegram, or create an empty file `%USERPROFILE%\.kallisto\KILL`.
+5. Live, with Notepad open and nothing important running:
    ```powershell
    [Environment]::SetEnvironmentVariable('KALLISTO_HANDS', 'live', 'User')
    ```
    Verify, in this order: she types in Notepad; she refuses with a password manager or a browser on your bank
    focused (journal `refus d'agir (Act(Blacklisted))`); she stops mid-sentence when you create the `KILL` file.
-5. If `Win32 SendInput` types nothing into an elevated (administrator) window: that is Windows' integrity
+6. If `Win32 SendInput` types nothing into an elevated (administrator) window: that is Windows' integrity
    protection (UIPI). She cannot act on elevated windows; this is a feature, leave it.

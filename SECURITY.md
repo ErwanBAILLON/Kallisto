@@ -22,6 +22,9 @@ your model budget**, a path written **outside her memory directory**, and **secr
 | Bot token in error messages | errors are scrubbed (`ureq` puts the URL, token included, in them) | same |
 | Budget overrun | hard daily token cap; the check learns the largest thought seen | `crates/core/tests/{simulation,invariants}.rs` |
 | Acting when it was never turned on | `KALLISTO_ACT=on` required, in the policy **and** in the hands | `crates/policy/tests/acts.rs`, `crates/hands/tests/hands.rs` |
+| Acting in a program you did not choose (a file manager or browser address bar turns typed text into commands) | **allowlist of programs** (`KALLISTO_ACT_APPS`, default `notepad.exe`; empty = nowhere), chords that focus an address bar or launcher are refused | `crates/policy/tests/acts.rs` |
+| The window changing between the check and the keystroke | the hands take their turn first, *then* read the real focus, and poll it before every keystroke: another program, or the same one turning private, cancels the action mid-way; two actions never overlap | `crates/hands/tests/hands.rs` |
+| A click landing in another window | the hands ask Windows which program owns the point and refuse unless it is the checked one | `hands.rs` |
 | Acting in a private window | blacklist (built in + `KALLISTO_BLACKLIST`), accent/case-insensitive, matched on app and title; checked by the policy on the sensor's report and again by the hands on the **real** focused window at the moment of the click | same, `crates/core/tests/invariants.rs` |
 | Typed text becoming a command | terminals and shells are private; typed text may not contain any control character (no Enter); Enter exists only as a key and is judged as a key | `acts.rs` |
 | Dangerous chords | **allowlist**: ctrl/shift/alt + exactly one plain key; the Windows key under any name, unknown names and system combos (alt+f4, alt+tab, ctrl+w, ctrl+esc, ctrl+alt+del...) are refused | `acts.rs` |

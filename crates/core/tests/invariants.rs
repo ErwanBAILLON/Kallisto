@@ -188,6 +188,8 @@ const WINDOWS: &[(&str, &str, bool)] = &[
     ("chrome.exe", "Binance", true),
 ];
 
+const ALLOWED: &[&str] = &["notepad.exe", "code.exe"];
+
 fn oracle_action_ok(a: &Action) -> bool {
     match a {
         Action::Click { x, y } => (0..=20_000).contains(x) && (0..=20_000).contains(y),
@@ -295,6 +297,7 @@ fn the_hands_only_move_when_every_rule_holds_over_ten_days_of_random_requests() 
     let dir = tempfile::tempdir().unwrap();
     let policy = Policy::new(SpeechPolicy::default()).with_acts(ActPolicy {
         enabled: true,
+        allowed_apps: ALLOWED.iter().map(|a| a.to_string()).collect(),
         ..ActPolicy::default()
     });
     let cfg = Config {
@@ -368,6 +371,11 @@ fn the_hands_only_move_when_every_rule_holds_over_ten_days_of_random_requests() 
                 now - at
             );
             assert!(!WINDOWS[w].2, "acted in a private window {:?}", WINDOWS[w]);
+            assert!(
+                ALLOWED.contains(&WINDOWS[w].0),
+                "acted in a program that is not allowed: {:?}",
+                WINDOWS[w]
+            );
             assert!(
                 oracle_action_ok(a),
                 "acted on an action the rules forbid: {a:?}"

@@ -47,7 +47,17 @@ pub fn blacklist_from_env() -> Blacklist {
 /// Acting is off unless `KALLISTO_ACT=on`. The policy, the hands and the
 /// brain (for the card) all read the same variables.
 pub fn act_policy_from_env() -> ActPolicy {
+    let mut cfg = ActPolicy::default();
+    let apps = env_or("KALLISTO_ACT_APPS", "");
+    if !apps.is_empty() {
+        cfg.allowed_apps = apps
+            .split(',')
+            .map(|a| a.trim().to_owned())
+            .filter(|a| !a.is_empty())
+            .collect();
+    }
     ActPolicy {
+        allowed_apps: cfg.allowed_apps,
         enabled: env_or("KALLISTO_ACT", "off") == "on",
         blacklist: blacklist_from_env(),
         ..ActPolicy::default()

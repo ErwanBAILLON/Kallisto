@@ -17,6 +17,7 @@ members = [
   "services/hands",
   "services/gateway",
   "services/supervisor",
+  "tools/fake-claude",
 ]
 exclude = ["crates/body"]
 

@@ -6,7 +6,7 @@ use crate::keys::parse_chord;
 use crate::Desktop;
 use kallisto_policy::{Action, Focus};
 use std::mem::size_of;
-use windows_sys::Win32::Foundation::{CloseHandle, HWND};
+use windows_sys::Win32::Foundation::{CloseHandle, HWND, POINT};
 use windows_sys::Win32::System::Threading::{
     OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
 };
@@ -15,7 +15,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     KEYEVENTF_UNICODE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, SetCursorPos,
+    GetAncestor, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, SetCursorPos,
+    WindowFromPoint, GA_ROOT,
 };
 
 pub struct WindowsDesktop;
@@ -96,6 +97,19 @@ fn process_name(hwnd: HWND) -> String {
 }
 
 impl Desktop for WindowsDesktop {
+    fn app_at(&self, x: i32, y: i32) -> Option<String> {
+        // SAFETY: plain Win32 calls; a null handle is handled.
+        unsafe {
+            let hwnd = WindowFromPoint(POINT { x, y });
+            if hwnd.is_null() {
+                return None;
+            }
+            let root = GetAncestor(hwnd, GA_ROOT);
+            let app = process_name(if root.is_null() { hwnd } else { root });
+            (!app.is_empty()).then_some(app)
+        }
+    }
+
     fn focus(&self) -> Option<Focus> {
         // SAFETY: no arguments; may return a null handle.
         let hwnd = unsafe { GetForegroundWindow() };

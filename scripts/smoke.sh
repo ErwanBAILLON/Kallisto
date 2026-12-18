@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --workspace --quiet
 export KALLISTO_HOME="$(mktemp -d)"
-export KALLISTO_CLAUDE_CMD="$PWD/scripts/fake-claude.sh"
+EXE=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=".exe";; esac
+export KALLISTO_CLAUDE_CMD="$PWD/target/debug/fake-claude$EXE"
 export KALLISTO_KUBECTL=off
 export KALLISTO_ACT=on
 export KALLISTO_HANDS=dry
@@ -17,7 +18,7 @@ pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$KALLISTO_HOME"; }
 trap cleanup EXIT
 for s in policy memory cortex gateway hands brain; do
-  "$T/kallisto-$s" > "$KALLISTO_HOME/$s.log" 2>&1 &
+  "$T/kallisto-$s$EXE" > "$KALLISTO_HOME/$s.log" 2>&1 &
   pids+=($!)
 done
 for port in 7101 7102 7103 7105 7104 7100; do
@@ -31,7 +32,7 @@ grep -rh "dit: Je suis la." "$KALLISTO_HOME/journal" > /dev/null && echo "journa
 # --- acting: allowed in a harmless window, refused in a private one ---
 export KALLISTO_FAKE_ACT=1
 kill "${pids[2]}" 2>/dev/null || true; sleep 0.5   # restart only the cortex we started, with a model that acts
-"$T/kallisto-cortex" > "$KALLISTO_HOME/cortex2.log" 2>&1 &
+"$T/kallisto-cortex$EXE" > "$KALLISTO_HOME/cortex2.log" 2>&1 &
 pids+=($!)
 for i in $(seq 1 40); do curl -sf "${AUTH[@]}" http://127.0.0.1:7103/healthz > /dev/null && break || sleep 0.25; done
 curl -sf "${AUTH[@]}" -X POST http://127.0.0.1:7100/v1/presence -d '{"present":true,"busy":false,"focus":{"app":"notepad.exe","title":"notes.txt - Notepad"}}' > /dev/null
