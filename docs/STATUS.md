@@ -3,8 +3,8 @@
 | Area | Proven by | Not proven |
 |---|---|---|
 | Policy (limits, quiet hours, busy, fail closed) | unit tests, 50 000-request differential model, 14-day random invariants, mutation checks | - |
-| Energy, drives, scheduler, engine, nightly sleep | unit tests, 30-day simulation, invariants | calibration of the numbers on real usage |
-| Memory (Markdown, compaction, traversal refusal) | unit and HTTP tests | - |
+| Energy, drives, scheduler, engine, nightly sleep | unit tests, 30-day simulation, invariants | measured on the real model on 2026-12-18 (about 4 700 tokens per wake, 375 tokens per energy point holds); a day of real use is still needed to tune the rhythm |
+| Memory (Markdown, compaction, traversal refusal, usage kept across restarts, secrets masked) | unit and HTTP tests, real-model run | - |
 | Six services, token, Origin/Host/JSON guards | in-process tests with real HTTP, live smoke test with real processes | - |
 | Telegram parsing, authorisation, token scrubbing | unit tests | a real bot talking to a real chat |
 | WebSocket hub and origin check | unit tests | the real origin presented by Tauri/WebView2 on Windows |

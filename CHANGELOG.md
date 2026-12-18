@@ -2,6 +2,12 @@
 
 Per-version release notes (used as the GitHub release body): [`docs/releases/`](docs/releases/).
 
+## 0.2.0-rc.4
+
+First run against the real model. A wake dropped from 34 000 to about 4 700 tokens (the CLI no longer
+loads skills, MCP servers or the `CLAUDE.md` of its directory). The daily cap now survives a restart.
+Secrets typed to her are masked before they reach the journal. Details: [notes](docs/releases/v0.2.0-rc.4.md).
+
 ## 0.2.0-rc.3
 
 - Release notes per version, wired into the release workflow (idempotent re-runs).
