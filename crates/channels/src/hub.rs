@@ -119,7 +119,8 @@ impl Hub {
                         loop {
                             match rx.try_recv() {
                                 Ok(msg) => {
-                                    if ws.send(Message::Text(msg)).is_err() {
+                                    if let Err(e) = ws.send(Message::Text(msg)) {
+                                        eprintln!("kallisto-gateway: body left (send: {e})");
                                         return;
                                     }
                                 }
@@ -137,14 +138,20 @@ impl Hub {
                                     handler(&text);
                                 }
                             }
-                            Ok(Message::Close(_)) => return,
+                            Ok(Message::Close(_)) => {
+                                eprintln!("kallisto-gateway: body left (closed)");
+                                return;
+                            }
                             Ok(_) => {}
                             Err(tungstenite::Error::Io(e))
                                 if matches!(
                                     e.kind(),
                                     io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
                                 ) => {}
-                            Err(_) => return,
+                            Err(e) => {
+                                eprintln!("kallisto-gateway: body left (read: {e})");
+                                return;
+                            }
                         }
                     }
                 });
