@@ -14,6 +14,7 @@
 | Acting rules (blacklist, allowlisted chords, rates, kill) | 11 policy tests, 8 hands tests, 4 hands-over-HTTP tests, 8 engine tests, ten-day random run with an independent oracle, 20 deliberate regressions all caught, smoke test | that the blacklist words cover *your* sensitive windows |
 | Hands on a real desktop (`SendInput`, foreground window, process name) | compiles and lints for Windows (CI) | everything at runtime: UIPI, DPI scaling of click coordinates, Unicode typing in your apps |
 | Active-window sensor | same | its values on your PC |
+| Local model backend (OpenAI-compatible) | request/response shape, key in header only, error mapping, over real HTTP | a real Ollama/llama.cpp answering with the persona's JSON discipline |
 | Seeing pixels | - | not built: needs a vision-capable model |
 | 24 h acceptance | - | everything in `docs/WINDOWS.md` section 6 |
 

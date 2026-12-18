@@ -22,7 +22,7 @@ Seven local HTTP/JSON services on `127.0.0.1`, started and restarted by a superv
 | `brain` | 7100 | the engine: drives, energy, when to wake the model |
 | `policy` | 7101 | red zones, in their **own process**, fail closed |
 | `memory` | 7102 | journal, `self.md`, lessons, proposals as Markdown |
-| `cortex` | 7103 | the model (`claude -p` today; swap the command or the whole service for a local model) |
+| `cortex` | 7103 | the model: `claude -p` by default, or any OpenAI-compatible server (Ollama, llama.cpp, vLLM, LM Studio) with `KALLISTO_CORTEX_BACKEND=openai` |
 | `senses` | none | clock, idle time, active window, CI failures, unhealthy pods |
 | `hands` | 7104 | presses keys and clicks; dry run unless `KALLISTO_HANDS=live`; re-checks everything against the real focused window |
 | `gateway` | 7105, ws 7777 | Telegram and the WebSocket the body listens to |
@@ -51,7 +51,7 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Build and test
 
 ```bash
-cargo test --workspace          # 125 tests, ~5 s
+cargo test --workspace          # 130 tests, ~5 s
 cargo clippy --workspace --all-targets -- -D warnings
 (cd crates/body/ui && node --test)
 bash scripts/smoke.sh           # real processes, fake model, no tokens spent

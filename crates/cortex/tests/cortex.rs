@@ -97,3 +97,122 @@ fn the_model_can_ask_to_act_and_unknown_actions_are_refused() {
         assert!(parse_intentions(bad).is_err(), "{bad}");
     }
 }
+
+mod openai {
+    use kallisto_cortex::{parse_openai_output, Cortex, CortexError, Intention, OpenAiCompat};
+    use std::sync::{Arc, Mutex};
+
+    fn answer(content: &str) -> String {
+        serde_json::json!({
+            "choices": [{ "message": { "role": "assistant", "content": content } }],
+            "usage": { "prompt_tokens": 40, "completion_tokens": 10, "total_tokens": 50 }
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn it_reads_intentions_and_the_servers_token_count() {
+        let t = parse_openai_output(&answer(
+            "```json\n{\"intentions\":[{\"type\":\"say\",\"text\":\"salut\"}]}\n```",
+        ))
+        .unwrap();
+        assert_eq!(
+            t.intentions,
+            vec![Intention::Say {
+                text: "salut".into()
+            }]
+        );
+        assert_eq!(t.tokens_used, 50);
+        // Without total_tokens, prompt + completion.
+        let b = serde_json::json!({"choices":[{"message":{"content":"{\"intentions\":[]}"}}],"usage":{"prompt_tokens":7,"completion_tokens":3}});
+        assert_eq!(parse_openai_output(&b.to_string()).unwrap().tokens_used, 10);
+    }
+
+    #[test]
+    fn errors_and_garbage_are_errors_not_empty_thoughts() {
+        assert!(
+            matches!(parse_openai_output(r#"{"error":{"message":"model not found"}}"#), Err(CortexError::Api(m)) if m == "model not found")
+        );
+        assert!(matches!(
+            parse_openai_output("<html>"),
+            Err(CortexError::Parse(_))
+        ));
+        assert!(matches!(
+            parse_openai_output(r#"{"choices":[]}"#),
+            Err(CortexError::Parse(_))
+        ));
+        assert!(matches!(
+            parse_openai_output(&answer("je ne sais pas")),
+            Err(CortexError::Parse(_))
+        ));
+    }
+
+    /// A one-shot local server that records what it was sent.
+    fn serve_once(status: u16, body: String) -> (String, Arc<Mutex<(String, String)>>) {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let url = format!(
+            "http://{}/v1/chat/completions",
+            server.server_addr().to_ip().unwrap()
+        );
+        let seen = Arc::new(Mutex::new((String::new(), String::new())));
+        let s2 = seen.clone();
+        std::thread::spawn(move || {
+            if let Ok(mut req) = server.recv() {
+                let auth = req
+                    .headers()
+                    .iter()
+                    .find(|h| h.field.equiv("Authorization"))
+                    .map(|h| h.value.to_string())
+                    .unwrap_or_default();
+                let mut text = String::new();
+                std::io::Read::read_to_string(req.as_reader(), &mut text).unwrap();
+                *s2.lock().unwrap() = (auth, text);
+                let _ =
+                    req.respond(tiny_http::Response::from_string(body).with_status_code(status));
+            }
+        });
+        (url, seen)
+    }
+
+    #[test]
+    fn it_sends_the_persona_and_the_card_and_the_key_in_a_header_only() {
+        let (url, seen) = serve_once(
+            200,
+            answer(r#"{"intentions":[{"type":"note","text":"ok"}]}"#),
+        );
+        let c = OpenAiCompat::new(&url, "qwen3:32b", Some("sk-local-123".into()), "PERSONA");
+        let t = c.think("LA CARTE").unwrap();
+        assert_eq!(t.intentions, vec![Intention::Note { text: "ok".into() }]);
+        let (auth, body) = seen.lock().unwrap().clone();
+        assert_eq!(auth, "Bearer sk-local-123");
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(v["model"], "qwen3:32b");
+        assert_eq!(v["stream"], false);
+        assert_eq!(v["messages"][0]["content"], "PERSONA");
+        assert_eq!(v["messages"][1]["content"], "LA CARTE");
+        assert!(
+            !body.contains("sk-local-123"),
+            "the key must not travel in the body"
+        );
+    }
+
+    #[test]
+    fn http_errors_do_not_leak_the_key_and_a_dead_server_is_an_error() {
+        let (url, _) = serve_once(401, r#"{"error":"bad key"}"#.into());
+        let err = OpenAiCompat::new(&url, "m", Some("sk-secret-999".into()), "p")
+            .think("c")
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("401") && !err.to_string().contains("sk-secret-999"),
+            "{err}"
+        );
+        let dead = OpenAiCompat::new(
+            "http://127.0.0.1:1/v1/chat/completions",
+            "m",
+            Some("sk-secret-999".into()),
+            "p",
+        );
+        let err = dead.think("c").unwrap_err();
+        assert!(!err.to_string().contains("sk-secret-999"), "{err}");
+    }
+}

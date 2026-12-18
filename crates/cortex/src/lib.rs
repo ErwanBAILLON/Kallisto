@@ -174,6 +174,88 @@ impl Cortex for ClaudeCli {
     }
 }
 
+/// Parse an OpenAI-compatible `/v1/chat/completions` answer (Ollama, llama.cpp,
+/// vLLM, LM Studio...). Tokens are what the server reports.
+pub fn parse_openai_output(body: &str) -> Result<Thought, CortexError> {
+    let v: serde_json::Value =
+        serde_json::from_str(body).map_err(|e| CortexError::Parse(e.to_string()))?;
+    if let Some(err) = v.get("error").filter(|e| !e.is_null()) {
+        let msg = err["message"]
+            .as_str()
+            .or_else(|| err.as_str())
+            .unwrap_or("unknown error");
+        return Err(CortexError::Api(msg.to_owned()));
+    }
+    let content = v["choices"][0]["message"]["content"]
+        .as_str()
+        .ok_or_else(|| CortexError::Parse("no choices[0].message.content".into()))?;
+    let u = &v["usage"];
+    let tokens_used = u["total_tokens"].as_u64().unwrap_or_else(|| {
+        u["prompt_tokens"].as_u64().unwrap_or(0) + u["completion_tokens"].as_u64().unwrap_or(0)
+    });
+    Ok(Thought {
+        intentions: parse_intentions(content)?,
+        tokens_used,
+    })
+}
+
+/// Any server that speaks the OpenAI chat-completions protocol: the way to
+/// plug a local GPU model in (v0.4) without touching anything else.
+pub struct OpenAiCompat {
+    url: String,
+    model: String,
+    key: Option<String>,
+    system: String,
+    timeout: std::time::Duration,
+}
+
+impl OpenAiCompat {
+    /// `url` is the full endpoint, e.g. `http://127.0.0.1:11434/v1/chat/completions`.
+    pub fn new(url: &str, model: &str, key: Option<String>, system: &str) -> Self {
+        Self {
+            url: url.to_owned(),
+            model: model.to_owned(),
+            key: key.filter(|k| !k.is_empty()),
+            system: system.to_owned(),
+            timeout: std::time::Duration::from_secs(300),
+        }
+    }
+}
+
+impl Cortex for OpenAiCompat {
+    fn think(&self, card: &str) -> Result<Thought, CortexError> {
+        let body = serde_json::json!({
+            "model": self.model,
+            "stream": false,
+            "messages": [
+                { "role": "system", "content": self.system },
+                { "role": "user", "content": card },
+            ],
+        });
+        let mut req = ureq::post(&self.url)
+            .timeout(self.timeout)
+            .set("Content-Type", "application/json");
+        if let Some(k) = &self.key {
+            req = req.set("Authorization", &format!("Bearer {k}"));
+        }
+        match req.send_string(&body.to_string()) {
+            Ok(resp) => {
+                let text = resp
+                    .into_string()
+                    .map_err(|e| CortexError::Parse(e.to_string()))?;
+                parse_openai_output(&text)
+            }
+            // The error text never contains the key (it travels in a header).
+            Err(ureq::Error::Status(code, resp)) => {
+                let detail = resp.into_string().unwrap_or_default();
+                let detail: String = detail.chars().take(300).collect();
+                Err(CortexError::Api(format!("HTTP {code}: {detail}")))
+            }
+            Err(e) => Err(CortexError::Spawn(e.to_string())),
+        }
+    }
+}
+
 /// Scripted cortex for tests and simulations.
 pub struct FakeCortex {
     queue: Mutex<VecDeque<Result<Thought, String>>>,

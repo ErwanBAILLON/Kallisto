@@ -59,9 +59,16 @@ Every request: `X-Kallisto-Token` (set by the supervisor), no `Origin`, a local 
 
 ## Swapping the model
 
-`services/cortex` runs `claude -p` (tools disabled, no session persistence). To use another model, change
-`KALLISTO_CLAUDE_CMD` or point `KALLISTO_CORTEX_URL` at any service that implements `POST /v1/think`
-(for instance on a GPU host). The policy and the budget logic do not change.
+The cortex service has two backends:
+
+- `claude` (default): `claude -p`, tools disabled, no session persistence. `KALLISTO_CLAUDE_CMD` changes the command.
+- `openai`: any server that speaks `POST /v1/chat/completions` (Ollama, llama.cpp `llama-server`, vLLM, LM Studio).
+  `KALLISTO_OPENAI_MODEL` (required), `KALLISTO_OPENAI_URL` (default `http://127.0.0.1:11434/v1/chat/completions`,
+  Ollama's), `KALLISTO_OPENAI_KEY` (optional, sent as a bearer header, never logged). Tokens are what the server reports.
+
+Only the model changes: the policy, the budget and the hands do not. A model without the persona's discipline
+is exactly why the rules live in compiled code and not in the prompt. The cortex can also be pointed at a service on
+another machine (a GPU box) with `KALLISTO_CORTEX_URL` on the brain.
 
 ## Acting (v0.2)
 
