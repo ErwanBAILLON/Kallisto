@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.0-rc.1
+
+She knows where she is, and she can act (off by default).
+
+- Eyes (text only): the sensor reports the active window; the model only ever sees a sanitised, quoted,
+  redacted line (`Ecran`), never a private window.
+- Hands: new `hands` service and `kallisto-hands` crate (Windows SendInput; dry run by default, `KALLISTO_HANDS=live`).
+  Click, type, key chords, scroll.
+- Policy for acting (compiled, std only): disabled unless `KALLISTO_ACT=on`; blacklist; never blind; user busy;
+  quiet hours; 20/min and 400/day; chord **allowlist**; no control characters or secret-looking text.
+- Second line of defence in the hands: real focused window re-checked at action time, own rate limits.
+- Kill switch: pause cuts the hands; `KILL` file; interrupts a running action.
+- Fixes from the automated review: Windows key under any name, Enter inside typed text, terminals,
+  hostile window titles.
+- Tests: 116 Rust; ten-day random acting run checked by an independent oracle; mutation checks (20 deliberate
+  regressions, all caught); smoke test covers allowed, refused and killed actions.
+- Not done: seeing pixels (needs a vision-capable model), the local GPU model.
+
 ## 0.1.0-rc.1
 
 First release candidate: she lives, she cannot yet see or act.

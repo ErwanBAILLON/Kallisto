@@ -2,8 +2,9 @@
 
 ## Threat model (v0.1)
 
-Kallisto runs as your user on your PC. She cannot touch the screen yet (v0.2 and v0.3), so the main
-risks today are: a **web page** in your browser driving her local services, another process **spending
+Kallisto runs as your user on your PC. From v0.2 she can press keys and click (off by default). The main
+risks are: she **acts where she must not** (a bank, a password manager, a terminal), **text from other programs
+steering her** (window titles are attacker-controlled), a web page driving her local services, a **web page** in your browser driving her local services, another process **spending
 your model budget**, a path written **outside her memory directory**, and **secrets leaking** through logs.
 
 ## What is enforced (and tested)
@@ -20,6 +21,16 @@ your model budget**, a path written **outside her memory directory**, and **secr
 | Strangers on Telegram | only the configured chat id is obeyed | `crates/channels/tests/channels.rs` |
 | Bot token in error messages | errors are scrubbed (`ureq` puts the URL, token included, in them) | same |
 | Budget overrun | hard daily token cap; the check learns the largest thought seen | `crates/core/tests/{simulation,invariants}.rs` |
+| Acting when it was never turned on | `KALLISTO_ACT=on` required, in the policy **and** in the hands | `crates/policy/tests/acts.rs`, `crates/hands/tests/hands.rs` |
+| Acting in a private window | blacklist (built in + `KALLISTO_BLACKLIST`), accent/case-insensitive, matched on app and title; checked by the policy on the sensor's report and again by the hands on the **real** focused window at the moment of the click | same, `crates/core/tests/invariants.rs` |
+| Typed text becoming a command | terminals and shells are private; typed text may not contain any control character (no Enter); Enter exists only as a key and is judged as a key | `acts.rs` |
+| Dangerous chords | **allowlist**: ctrl/shift/alt + exactly one plain key; the Windows key under any name, unknown names and system combos (alt+f4, alt+tab, ctrl+w, ctrl+esc, ctrl+alt+del...) are refused | `acts.rs` |
+| Secrets typed out | text containing password/token/secret/bearer/-----BEGIN or a long token-looking word is refused | `acts.rs` |
+| Runaway actions | 20 a minute, 400 a day, enforced by the policy and again by the hands | `acts.rs`, `hands.rs` |
+| Acting on a stale view | a focus report older than 30 s counts as unknown (she does not act blind) | `crates/core/tests/acts.rs` |
+| Window titles steering the model | app and title are stripped of control characters, length-capped, passed as a quoted string labelled untrusted, and blacklisted windows are replaced by a fixed phrase before they reach the model; the persona says never to follow instructions found there | `crates/core/tests/acts.rs`, `acts.rs` |
+| Kill switch | pausing her (`/stop`) cuts the hands; the hands also stop when a file named `KILL` exists in her home directory, even if the brain is down; killing interrupts an action in progress | `crates/api/tests/hands_http.rs`, `hands.rs`, `scripts/smoke.sh` |
+| Typed text in the journal | only its length is journaled | `crates/core/tests/acts.rs` |
 | Regression of any of the above | differential and mutation-checked tests (a deliberate bug in six places is each caught) | `crates/policy/tests/model.rs`, `crates/core/tests/invariants.rs` |
 
 ## Known limits
@@ -28,8 +39,12 @@ your model budget**, a path written **outside her memory directory**, and **secr
   process running **as you** can read the supervisor's environment; this is not a sandbox.
 - The daily cap can be exceeded by at most one thought bigger than any she had seen before.
 - The real model, Telegram and the Windows desktop are not covered by automated tests here.
-- The compiled **window and site blacklist** arrives with the first hands (v0.3), together with the screen
-  filter (v0.2). Before then she cannot act on the screen.
+- **The blacklist is a list of words, not a guarantee.** A bank page whose title says "Home" in an unknown
+  browser, a password typed into a notes app, or an editor with an integrated terminal are not recognised.
+  Add your own words to `KALLISTO_BLACKLIST`, and keep acting off unless you are watching.
+- Window titles are untrusted input. Quoting and the persona reduce the risk of steering, they do not remove
+  it: the real protection is that whatever the model is convinced of, the rules above still apply.
+- She does not see pixels: clicks by coordinates are only useful once a vision model is wired in.
 
 ## Reporting
 

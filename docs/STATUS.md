@@ -11,6 +11,10 @@
 | Windows build of services and body | CI (`windows-latest`) | running the body on a real screen |
 | Idle sensor (`GetLastInputInfo`) | compiles on Windows | its values on a real desktop |
 | The model (`claude -p`) | JSON envelope parsing, error mapping | a real answer following the persona schema; headless authentication (it failed in the build environment) |
+| Acting rules (blacklist, allowlisted chords, rates, kill) | 11 policy tests, 8 hands tests, 4 hands-over-HTTP tests, 8 engine tests, ten-day random run with an independent oracle, 20 deliberate regressions all caught, smoke test | that the blacklist words cover *your* sensitive windows |
+| Hands on a real desktop (`SendInput`, foreground window, process name) | compiles and lints for Windows (CI) | everything at runtime: UIPI, DPI scaling of click coordinates, Unicode typing in your apps |
+| Active-window sensor | same | its values on your PC |
+| Seeing pixels | - | not built: needs a vision-capable model |
 | 24 h acceptance | - | everything in `docs/WINDOWS.md` section 6 |
 
-The first release (`v0.1.0`) is tagged only after the "not proven" column has been checked on a real Windows PC.
+The first release (`v0.1.0`, or `v0.2.0`) is tagged only after the "not proven" column has been checked on a real Windows PC.

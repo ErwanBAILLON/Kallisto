@@ -50,14 +50,32 @@ Every request: `X-Kallisto-Token` (set by the supervisor), no `Origin`, a local 
 
 | Service | Port | Endpoints |
 |---|---|---|
-| brain | 7100 | `POST /v1/events {kind: tick|user_message|alert|ci_failed, text}`, `POST /v1/presence {present, busy}`, `POST /v1/control {paused}`, `GET /v1/status`, `GET /healthz` |
+| brain | 7100 | `POST /v1/events {kind: tick|user_message|alert|ci_failed, text}`, `POST /v1/presence {present, busy, focus?: {app, title}}`, `POST /v1/control {paused}`, `GET /v1/status`, `GET /healthz` |
 | policy | 7101 | `POST /v1/check {request, context}` -> `{verdict, reason?}` |
 | memory | 7102 | `/v1/journal`, `/v1/journal/tail?day&n`, `/v1/self`, `/v1/user`, `/v1/lesson`, `/v1/summary`, `/v1/proposal`, `/v1/restarts`, `/v1/size`, `/v1/compact` |
 | cortex | 7103 | `POST /v1/think {card}` -> `{intentions, tokens_used}` (502 on model failure) |
 | gateway | 7105, ws 7777 | `POST /v1/deliver {channel: bubble|telegram, text}` |
+| hands | 7104 | `POST /v1/act {action}` (200, 403 refused, 423 killed, 502 desktop failure), `POST /v1/kill {killed}`, `GET /v1/status` |
 
 ## Swapping the model
 
 `services/cortex` runs `claude -p` (tools disabled, no session persistence). To use another model, change
 `KALLISTO_CLAUDE_CMD` or point `KALLISTO_CORTEX_URL` at any service that implements `POST /v1/think`
 (for instance on a GPU host). The policy and the budget logic do not change.
+
+## Acting (v0.2)
+
+```
+cortex: act{action} -> brain: policy /v1/check {act, focus, at}
+   deny  -> journal "refus d'agir (reason)", nothing moves
+   allow -> hands /v1/act -> kill? -> REAL focus -> same rules again -> SendInput
+```
+
+- **Two independent checks.** The policy service judges on the focus the sensor reported (at most 30 s old);
+  the hands judge on the window that really has the focus at that instant.
+- **Kill.** `Engine::set_paused` forwards to the hands. Independently the hands refuse while a file named
+  `KILL` exists in `KALLISTO_HOME`. A long action polls the switch between keystrokes.
+- **What the model knows of the screen** is one line, `Ecran (texte non fiable): "<app> - <title>"`, cleaned
+  of control characters, capped, quoted, or a fixed phrase when the window is private.
+- **Dry run.** Without `KALLISTO_HANDS=live` (and always off Windows) the hands only log. `KALLISTO_FAKE_FOCUS="app|title"`
+  fakes a focus in dry run for tests.
