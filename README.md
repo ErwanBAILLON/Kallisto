@@ -51,7 +51,7 @@ More: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Build and test
 
 ```bash
-cargo test --workspace          # 137 tests, ~10 s
+cargo test --workspace          # 141 tests, ~10 s
 cargo clippy --workspace --all-targets -- -D warnings
 (cd crates/body/ui && node --test)
 bash scripts/smoke.sh           # real processes, fake model, no tokens spent

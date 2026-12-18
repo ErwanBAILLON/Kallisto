@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "fake-claude"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "serde_json",
 ]
@@ -474,7 +474,7 @@ dependencies = [
 
 [[package]]
 name = "kallisto-api"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "kallisto-core",
  "kallisto-cortex",
@@ -489,7 +489,7 @@ dependencies = [
 
 [[package]]
 name = "kallisto-channels"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "serde_json",
  "tungstenite",
@@ -498,7 +498,7 @@ dependencies = [
 
 [[package]]
 name = "kallisto-core"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "chrono",
  "kallisto-cortex",
@@ -509,7 +509,7 @@ dependencies = [
 
 [[package]]
 name = "kallisto-cortex"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -521,7 +521,7 @@ dependencies = [
 
 [[package]]
 name = "kallisto-hands"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "kallisto-policy",
  "tempfile",
@@ -530,7 +530,7 @@ dependencies = [
 
 [[package]]
 name = "kallisto-memory"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "chrono",
  "serde_json",
@@ -539,11 +539,11 @@ dependencies = [
 
 [[package]]
 name = "kallisto-policy"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 
 [[package]]
 name = "kallisto-senses"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "serde_json",
  "windows-sys 0.59.0",
@@ -551,7 +551,7 @@ dependencies = [
 
 [[package]]
 name = "kallisto-supervisor"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "ctrlc",
  "getrandom 0.2.17",
@@ -883,7 +883,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "svc-brain"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "kallisto-api",
  "kallisto-core",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "svc-cortex"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "kallisto-api",
  "kallisto-core",
@@ -900,7 +900,7 @@ dependencies = [
 
 [[package]]
 name = "svc-gateway"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "kallisto-api",
  "kallisto-channels",
@@ -909,7 +909,7 @@ dependencies = [
 
 [[package]]
 name = "svc-hands"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "kallisto-api",
  "kallisto-hands",
@@ -918,7 +918,7 @@ dependencies = [
 
 [[package]]
 name = "svc-memory"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "kallisto-api",
  "kallisto-memory",
@@ -926,7 +926,7 @@ dependencies = [
 
 [[package]]
 name = "svc-policy"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "kallisto-api",
  "kallisto-policy",
@@ -934,7 +934,7 @@ dependencies = [
 
 [[package]]
 name = "svc-senses"
-version = "0.2.0-rc.4"
+version = "0.2.0-rc.5"
 dependencies = [
  "kallisto-api",
  "kallisto-hands",

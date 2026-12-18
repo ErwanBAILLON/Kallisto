@@ -2,6 +2,11 @@
 
 Per-version release notes (used as the GitHub release body): [`docs/releases/`](docs/releases/).
 
+## 0.2.0-rc.5
+
+You can talk to her from the sprite (click, type, Enter). Typed text is accepted only from a Tauri
+origin, capped and rate-limited. Details: [notes](docs/releases/v0.2.0-rc.5.md).
+
 ## 0.2.0-rc.4
 
 First run against the real model. A wake dropped from 34 000 to about 4 700 tokens (the CLI no longer
