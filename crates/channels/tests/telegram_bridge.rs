@@ -1,7 +1,7 @@
 //! The Telegram client and bridge against a fake Telegram server on the local machine.
 
 use kallisto_channels::telegram::{
-    handle_updates, split_message, Brain, Telegram, MAX_MESSAGE_CHARS,
+    explain_start_error, handle_updates, split_message, Brain, Telegram, MAX_MESSAGE_CHARS,
 };
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -196,4 +196,25 @@ fn splitting_never_loses_text_nor_cuts_a_character() {
         );
     }
     assert!(split_message("   ", 10).is_empty());
+}
+
+#[test]
+fn a_refused_token_and_a_network_failure_are_told_apart() {
+    let bad = fake_telegram(false);
+    let refused = Telegram::with_api(TOKEN, &bad.url)
+        .unwrap()
+        .get_me()
+        .unwrap_err();
+    assert!(
+        explain_start_error(&refused).contains("refused the token"),
+        "{refused}"
+    );
+    // Nothing listens on port 9: a network failure, not a bad token.
+    let down = Telegram::with_api(TOKEN, "http://127.0.0.1:9")
+        .unwrap()
+        .get_me()
+        .unwrap_err();
+    let said = explain_start_error(&down);
+    assert!(said.contains("not reachable"), "{said}");
+    assert!(!said.contains("refused the token"), "{said}");
 }

@@ -5,7 +5,7 @@ use kallisto_api::config::env_or;
 use kallisto_api::handlers::{gateway_handler, Send2};
 use kallisto_api::server::serve;
 use kallisto_channels::hub::Hub;
-use kallisto_channels::telegram::{handle_updates, Brain, Telegram};
+use kallisto_channels::telegram::{explain_start_error, handle_updates, Brain, Telegram};
 use serde_json::json;
 use std::sync::Arc;
 use std::thread;
@@ -104,9 +104,7 @@ fn main() {
     if let (Some(tg), Some(allowed)) = (telegram, chat) {
         match tg.get_me() {
             Ok(name) => eprintln!("kallisto-gateway: Telegram connected as @{name}"),
-            Err(e) => eprintln!(
-                "kallisto-gateway: Telegram token refused ({e}); check KALLISTO_TELEGRAM_TOKEN"
-            ),
+            Err(e) => eprintln!("kallisto-gateway: {}", explain_start_error(&e)),
         }
         let bridge = BrainBridge(HttpBrain::new(&brain_url));
         let mut offset = None;

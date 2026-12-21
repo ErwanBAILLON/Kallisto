@@ -73,6 +73,16 @@ pub fn split_message(text: &str, max: usize) -> Vec<String> {
     out
 }
 
+/// What to tell the user when `getMe` fails: a refused token (401/404) is not a
+/// network problem, and the other way round.
+pub fn explain_start_error(e: &str) -> String {
+    if e.contains("401") || e.contains("404") {
+        format!("Telegram refused the token ({e}); check KALLISTO_TELEGRAM_TOKEN")
+    } else {
+        format!("Telegram is not reachable yet ({e}); will keep retrying")
+    }
+}
+
 /// What the bridge needs from the brain (so it can be tested without one).
 pub trait Brain {
     fn say(&self, text: &str) -> Result<(), String>;
