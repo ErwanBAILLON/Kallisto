@@ -95,11 +95,29 @@ fn the_token_is_checked_and_never_appears_in_an_error() {
 fn the_api_address_can_only_be_overridden_to_this_machine() {
     assert!(Telegram::with_api(TOKEN, "http://127.0.0.1:9").is_ok());
     assert!(Telegram::with_api(TOKEN, "http://localhost:9").is_ok());
+    assert!(Telegram::with_api(TOKEN, "http://[::1]:9").is_ok());
+    assert!(Telegram::with_api(TOKEN, "http://127.0.0.1:9/").is_ok());
     for evil in [
         "https://api.telegram.org.evil.example",
         "http://evil.example:80",
         "http://10.0.0.5:80",
+        "http://evil.example:8081",
+        "http://10.0.0.5:8081",
+        "http://192.168.1.150:8081",
+        "http://0.0.0.0:8081",
         "http://127.0.0.1.evil.example:80",
+        "http://127.0.0.1:80@evil.example/",
+        "http://localhost:80@evil.example",
+        "http://[::1]:9@evil.example",
+        "http://user@127.0.0.1:9",
+        "http://user:pw@127.0.0.1:9",
+        "http://:pw@127.0.0.1:9",
+        "http://127.0.0.1:9/path",
+        "http://127.0.0.1:9/?x=1",
+        "http://127.0.0.1:9#frag",
+        "http://127.0.0.1",
+        "https://127.0.0.1:9",
+        "not a url",
     ] {
         assert!(
             Telegram::with_api(TOKEN, evil).is_err(),

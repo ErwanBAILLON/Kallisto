@@ -126,12 +126,34 @@ impl Telegram {
     /// Use another API address, for tests. Only the local machine is accepted:
     /// the token travels in the URL and must never be sent anywhere else.
     pub fn with_api(token: impl Into<String>, base: &str) -> Result<Self, String> {
-        let base = base.trim_end_matches('/');
-        let local = ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"];
-        if !local.iter().any(|p| base.starts_with(p)) {
-            return Err(format!("refusing a non-local Telegram API address: {base}"));
+        let refuse = || format!("refusing a non-local Telegram API address: {base}");
+        let u = url::Url::parse(base).map_err(|_| refuse())?;
+        let local_host = matches!(
+            u.host(),
+            Some(url::Host::Domain("localhost"))
+                | Some(url::Host::Ipv4(std::net::Ipv4Addr::LOCALHOST))
+                | Some(url::Host::Ipv6(std::net::Ipv6Addr::LOCALHOST))
+        );
+        let plain = u.scheme() == "http"
+            && u.username().is_empty()
+            && u.password().is_none()
+            && u.port().is_some()
+            && matches!(u.path(), "" | "/")
+            && u.query().is_none()
+            && u.fragment().is_none();
+        if !(local_host && plain) {
+            return Err(refuse());
         }
-        Ok(Self::build(token.into(), base.to_owned()))
+        // Rebuilt from the parsed parts, never from the raw text.
+        let host = match u.host() {
+            Some(url::Host::Ipv6(_)) => "[::1]".to_string(),
+            Some(h) => h.to_string(),
+            None => return Err(refuse()),
+        };
+        Ok(Self::build(
+            token.into(),
+            format!("http://{}:{}", host, u.port().unwrap_or(0)),
+        ))
     }
 
     fn build(token: String, base: String) -> Self {
