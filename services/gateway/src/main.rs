@@ -5,11 +5,33 @@ use kallisto_api::config::env_or;
 use kallisto_api::handlers::{gateway_handler, Send2};
 use kallisto_api::server::serve;
 use kallisto_channels::hub::Hub;
-use kallisto_channels::telegram::{classify, is_authorized, parse_updates, Command, Telegram};
+use kallisto_channels::telegram::{handle_updates, Brain, Telegram};
 use serde_json::json;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
+
+struct BrainBridge(HttpBrain);
+
+impl Brain for BrainBridge {
+    fn say(&self, text: &str) -> Result<(), String> {
+        self.0
+            .event("user_message", text)
+            .map_err(|e| e.to_string())
+    }
+    fn set_paused(&self, paused: bool) -> Result<(), String> {
+        self.0.set_paused(paused).map_err(|e| e.to_string())
+    }
+    fn status_line(&self) -> Result<String, String> {
+        let s = self.0.status().map_err(|e| e.to_string())?;
+        Ok(format!(
+            "energie {:.0}, {}, pause: {}",
+            s["energy"].as_f64().unwrap_or(0.0),
+            s["vitality"],
+            s["paused"]
+        ))
+    }
+}
 
 fn main() {
     let bind = env_or("KALLISTO_GATEWAY_BIND", "127.0.0.1:7105");
@@ -30,7 +52,15 @@ fn main() {
     let hub = Arc::new(
         Hub::start_with(&ws_bind, Some(inbound)).expect("gateway: cannot bind the WebSocket hub"),
     );
-    let telegram = (!token.is_empty() && chat.is_some()).then(|| Arc::new(Telegram::new(token)));
+    let telegram = (!token.is_empty() && chat.is_some()).then(|| {
+        let api = env_or("KALLISTO_TELEGRAM_API", "");
+        let tg = if api.is_empty() {
+            Telegram::new(token)
+        } else {
+            Telegram::with_api(token, &api).expect("gateway: KALLISTO_TELEGRAM_API")
+        };
+        Arc::new(tg)
+    });
     if telegram.is_none() {
         eprintln!("kallisto-gateway: Telegram disabled (set KALLISTO_TELEGRAM_TOKEN and KALLISTO_TELEGRAM_CHAT)");
     }
@@ -72,47 +102,23 @@ fn main() {
 
     // Telegram long polling.
     if let (Some(tg), Some(allowed)) = (telegram, chat) {
+        match tg.get_me() {
+            Ok(name) => eprintln!("kallisto-gateway: Telegram connected as @{name}"),
+            Err(e) => eprintln!(
+                "kallisto-gateway: Telegram token refused ({e}); check KALLISTO_TELEGRAM_TOKEN"
+            ),
+        }
+        let bridge = BrainBridge(HttpBrain::new(&brain_url));
         let mut offset = None;
         loop {
-            let brain = HttpBrain::new(&brain_url);
             match tg.get_updates(offset, 25) {
-                Ok(v) => {
-                    let (msgs, next) = parse_updates(&v);
-                    offset = next.or(offset);
-                    for m in msgs
-                        .into_iter()
-                        .filter(|m| is_authorized(m.chat_id, allowed))
-                    {
-                        let reply = match classify(&m.text) {
-                            Command::Stop => brain
-                                .set_paused(true)
-                                .map(|_| "Je me mets en pause.".to_string()),
-                            Command::Resume => {
-                                brain.set_paused(false).map(|_| "Je reprends.".to_string())
-                            }
-                            Command::Status => brain.status().map(|s| {
-                                format!(
-                                    "energie {:.0}, {}, pause: {}",
-                                    s["energy"].as_f64().unwrap_or(0.0),
-                                    s["vitality"],
-                                    s["paused"]
-                                )
-                            }),
-                            Command::Say(text) => {
-                                brain.event("user_message", &text).map(|_| String::new())
-                            }
-                        };
-                        match reply {
-                            Ok(t) if !t.is_empty() => {
-                                let _ = tg.send(allowed, &t);
-                            }
-                            Ok(_) => {}
-                            Err(e) => eprintln!("kallisto-gateway: brain error: {e}"),
-                        }
-                    }
-                }
+                Ok(v) => offset = handle_updates(&tg, allowed, &bridge, &v).or(offset),
                 Err(e) => {
-                    eprintln!("kallisto-gateway: telegram error: {e}");
+                    if e.contains("409") {
+                        eprintln!("kallisto-gateway: Telegram 409: another program is polling this bot; use a dedicated bot");
+                    } else {
+                        eprintln!("kallisto-gateway: telegram error: {e}");
+                    }
                     thread::sleep(Duration::from_secs(5));
                 }
             }

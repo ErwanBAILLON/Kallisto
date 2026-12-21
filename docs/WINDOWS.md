@@ -47,7 +47,7 @@ Binaries: `target\release\kallisto.exe` (supervisor) and the six `kallisto-*.exe
 ## 4. Telegram (a dedicated bot)
 
 Do not reuse another bot: two programs long-polling one token fight each other (HTTP 409).
-In Telegram talk to @BotFather, `/newbot`, keep the token private, send the new bot one message, then read
+Easiest: run `powershell -ExecutionPolicy Bypass -File scripts\windows\telegram-setup.ps1` (hidden token prompt, checks it with Telegram, finds your chat id, saves both). Manual way: talk to @BotFather, `/newbot`, keep the token private, send the new bot one message, then read
 your chat id in `https://api.telegram.org/bot<token>/getUpdates` (`message.chat.id`).
 
 ```powershell

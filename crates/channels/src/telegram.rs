@@ -48,15 +48,96 @@ pub fn is_authorized(chat_id: i64, allowed: i64) -> bool {
     chat_id == allowed
 }
 
+/// Telegram refuses a message longer than 4096 characters.
+pub const MAX_MESSAGE_CHARS: usize = 4000;
+
+/// Cut `text` into pieces of at most `max` characters (never in the middle of
+/// a character), preferring to break at a newline or a space.
+pub fn split_message(text: &str, max: usize) -> Vec<String> {
+    let mut out = vec![];
+    let mut rest = text.trim();
+    while rest.chars().count() > max {
+        let cut_byte = rest.char_indices().nth(max).map_or(rest.len(), |(i, _)| i);
+        let head = &rest[..cut_byte];
+        let at = head
+            .rfind('\n')
+            .or_else(|| head.rfind(' '))
+            .filter(|&i| i > cut_byte / 2)
+            .unwrap_or(cut_byte);
+        out.push(rest[..at].trim_end().to_owned());
+        rest = rest[at..].trim_start();
+    }
+    if !rest.is_empty() {
+        out.push(rest.to_owned());
+    }
+    out
+}
+
+/// What the bridge needs from the brain (so it can be tested without one).
+pub trait Brain {
+    fn say(&self, text: &str) -> Result<(), String>;
+    fn set_paused(&self, paused: bool) -> Result<(), String>;
+    fn status_line(&self) -> Result<String, String>;
+}
+
+/// Handle one `getUpdates` answer: only the allowed chat is heard, commands are
+/// run, anything else is said to her. Returns the next `offset`.
+pub fn handle_updates(
+    tg: &Telegram,
+    allowed: i64,
+    brain: &dyn Brain,
+    answer: &Value,
+) -> Option<i64> {
+    let (msgs, next) = parse_updates(answer);
+    for m in msgs
+        .into_iter()
+        .filter(|m| is_authorized(m.chat_id, allowed))
+    {
+        let reply = match classify(&m.text) {
+            Command::Stop => brain
+                .set_paused(true)
+                .map(|()| "Je me mets en pause.".to_string()),
+            Command::Resume => brain.set_paused(false).map(|()| "Je reprends.".to_string()),
+            Command::Status => brain.status_line(),
+            Command::Say(text) => brain.say(&text).map(|()| String::new()),
+        };
+        match reply {
+            Ok(t) if !t.is_empty() => {
+                let _ = tg.send(allowed, &t);
+            }
+            Ok(_) => {}
+            Err(e) => eprintln!("kallisto-gateway: brain error: {e}"),
+        }
+    }
+    next
+}
+
 pub struct Telegram {
     token: String,
+    base: String,
     agent: ureq::Agent,
 }
 
 impl Telegram {
     pub fn new(token: impl Into<String>) -> Self {
+        Self::build(token.into(), "https://api.telegram.org".into())
+    }
+
+    /// Use another API address, for tests. Only the local machine is accepted:
+    /// the token travels in the URL and must never be sent anywhere else.
+    pub fn with_api(token: impl Into<String>, base: &str) -> Result<Self, String> {
+        let base = base.trim_end_matches('/');
+        let local = ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"];
+        if !local.iter().any(|p| base.starts_with(p)) {
+            return Err(format!("refusing a non-local Telegram API address: {base}"));
+        }
+        Ok(Self::build(token.into(), base.to_owned()))
+    }
+
+    fn build(token: String, base: String) -> Self {
         Self {
-            token: token.into(),
+            token,
+            base,
             agent: ureq::AgentBuilder::new()
                 .timeout(Duration::from_secs(45))
                 .build(),
@@ -69,7 +150,7 @@ impl Telegram {
     }
 
     fn url(&self, method: &str) -> String {
-        format!("https://api.telegram.org/bot{}/{}", self.token, method)
+        format!("{}/bot{}/{}", self.base, self.token, method)
     }
 
     /// Long-poll for updates (`poll_secs` is the server-side wait).
@@ -89,12 +170,30 @@ impl Telegram {
         serde_json::from_str(&text).map_err(|e| e.to_string())
     }
 
+    /// The bot's username: proves the token works (never echoes the token).
+    pub fn get_me(&self) -> Result<String, String> {
+        let text = self
+            .agent
+            .get(&self.url("getMe"))
+            .call()
+            .map_err(|e| self.scrub(&e.to_string()))?
+            .into_string()
+            .map_err(|e| self.scrub(&e.to_string()))?;
+        let v: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        v["result"]["username"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| "getMe answered without a username".to_string())
+    }
+
     pub fn send(&self, chat_id: i64, text: &str) -> Result<(), String> {
-        self.agent
-            .post(&self.url("sendMessage"))
-            .set("Content-Type", "application/json")
-            .send_string(&json!({ "chat_id": chat_id, "text": text }).to_string())
-            .map(|_| ())
-            .map_err(|e| self.scrub(&e.to_string()))
+        for piece in split_message(text, MAX_MESSAGE_CHARS) {
+            self.agent
+                .post(&self.url("sendMessage"))
+                .set("Content-Type", "application/json")
+                .send_string(&json!({ "chat_id": chat_id, "text": piece }).to_string())
+                .map_err(|e| self.scrub(&e.to_string()))?;
+        }
+        Ok(())
     }
 }

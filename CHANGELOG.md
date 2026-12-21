@@ -2,6 +2,11 @@
 
 Per-version release notes (used as the GitHub release body): [`docs/releases/`](docs/releases/).
 
+## 0.2.0-rc.10
+
+Telegram bridge tested against a fake server, `getMe` check at start-up, message splitting, setup script.
+Notes: [rc.10](docs/releases/v0.2.0-rc.10.md).
+
 ## 0.2.0-rc.9
 
 Her words are replaced by the facts when an action did not go through. Live hands and the emergency stop
